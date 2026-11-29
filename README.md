@@ -11,5 +11,6 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 
 ## Folders
 
-- `design/screens/`: rendered screens (design system, every view and state).
+- `design/screens/`: rendered screens in the Vermilion palette (design system, every view and state).
+- `design/screens-bw/`: the same screens in pure black, grey and white, for comparison (https://claude.ai/artifact/Cy2ua1a7XJarm1nDomqhot).
 - `design/mockups/`: the mock-up renderer (`ds.css` tokens and components, `gen.py` screens, `sys.py` the system sheet). The images it reads aren't kept here; they come from the game's `gen-contents`.
