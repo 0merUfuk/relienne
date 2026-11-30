@@ -27,6 +27,8 @@ First run: pick a game, check what the importer found, press Import. The board i
 
 Developer checks: `board-stress preview <game>` (reads only), `board-stress import <game> <new test board>`. Debug builds accept `--board`, `--game`, `--snapshot <folder>` and `--auto-import` (only with `--board`). Offscreen snapshots don't draw system glass, so the sidebar and the selected toolbar tab appear blank in them.
 
+**Click check (Debug):** `--click-script <file> --board <test board>` makes the app send clicks and keys to its own window and print what changed (steps are listed in `app/Sources/ClickCheck.swift`). It needs neither the screen nor the pointer. Add `--as-focused`: a background window ignores the first click on its content, as Mac apps do by default, and this makes the views take it. It stands in for a window in front; it isn't a real mouse. Run it from a copy of the app with its own bundle identifier, built into another `-derivedDataPath`, so the copy you're using isn't replaced.
+
 ## Build and test
 
 On this Mac, builds go through the resource guard (never bypass it; exit 75 means wait).

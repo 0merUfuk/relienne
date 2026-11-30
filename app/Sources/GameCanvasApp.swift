@@ -12,6 +12,7 @@ struct GameCanvasApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.reload() }
                 #if DEBUG
                 .task { await Snapshot.run(model) }
+                .task { await ClickCheck.run(model) }
                 #endif
         }
         .defaultSize(width: 1440, height: 900)

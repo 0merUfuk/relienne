@@ -38,6 +38,13 @@ import Testing
         #expect(lib.decided(topic: "Other").map(\.id) == ["c"])
         #expect(lib.decided(search: "lock them").map(\.id) == ["b"])
     }
+    @Test func openingADecisionsRoundLandsOnThePictureItChose() {
+        let lib = Library([record("art-a", "art", status: "candidate"), record("art-b", "art", status: "locked"), record("art-c", "art", status: "locked"),
+                           record("d", "decision", status: "locked", extra: ["art": ["art-c", "art-b"]])])
+        // The round shows its pictures by name; the first of the decision's own pictures in that order is selected.
+        #expect(lib.selection(keeping: "d", among: ["art-a", "art-b", "art-c"]) == "art-b")
+        #expect(lib.selection(keeping: "d", among: ["art-a"]) == "art-a")
+    }
     @Test func theSelectionFollowsYouBetweenViews() {
         let lib = Library([record("art-a", "art", status: "locked", extra: ["iteration": "iter-05"]), record("d", "decision", status: "locked", extra: ["art": ["art-a"]]),
                            record("e", "decision", status: "chosen"), record("iter-05", "iteration", extra: ["iteration": "iter-05", "art": ["art-a"]])])

@@ -76,6 +76,9 @@ public struct Library: Sendable {
     public func selection(keeping current: String?, among visible: [String]) -> String? {
         guard let current else { return visible.first }
         if visible.contains(current) { return current }
+        // From a decision into a list of pictures: land on a picture it chose.
+        let chosen = Set(all[current].map(Self.artIDs) ?? [])
+        if let own = visible.first(where: chosen.contains) { return own }
         if let holder = visible.first(where: { all[$0].map { Self.artIDs($0).contains(current) } ?? false }) { return holder }
         return visible.first
     }
