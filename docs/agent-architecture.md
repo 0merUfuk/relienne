@@ -54,5 +54,19 @@ canvas schema        (prints the JSON Schema)         canvas check   (validates 
 - **A server inside the app:** agents would fail whenever the app is closed.
 - **Parsing Markdown as live truth:** too irregular. A **one-time importer** proposes records from `gen-contents` and the direction log; you confirm them. The log stays your readable story.
 
+## Repeated on the real core (step 1, 2026-11-30)
+29 rule tests and the stress suite pass (`core/stress-results.txt`). To show they measure something, three rules were removed one at a time (stale-save check, owner's words, hand-edit detection): each made tests fail. With the cross-process lock removed, the same-record stress test kept 51 of 320 and failed.
+
+| Real core | Result |
+|---|---|
+| 8 processes × 40 adds / × 40 edits of one record | 320 of 320 / 320 of 320 |
+| 120 force quits during writes | no broken or lost records; leftovers reported as warnings |
+| Git branches: both add, or move + rename / both change one thing | clean / conflict |
+| 3,000 items: search / health check | 0.13 s / 0.24 s |
+
+Found and fixed while testing: a change logged but never saved (force quit) appeared in Activity, and undoing it reverted the next real change; a picture under a locked decision could be swapped.
+
+Choices made in the core: records are never deleted (removing a card archives its placement, so revisions never restart); each change is logged **before** the file is replaced, so the old value can't be lost; a picture's contents can't change.
+
 ## Not yet proven
-The tests are Python on one Mac's local disk; they must be re-run against the Swift core. Large-library speed, file-watching under heavy writes and syncing between two Macs are untested. Locks only protect tools that go through the core.
+Tested on one Mac's local disk. Force quits are covered; power loss is not (`fsync` doesn't force the drive's own cache). Syncing between two Macs and file watching are untested. Locks only protect tools that go through the core, and a program that edits files directly is detected by the health check, not prevented. Batch changes (`apply`) and the importer aren't built.

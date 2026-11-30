@@ -1,21 +1,35 @@
-# Game Canvas
+# Game Canvas (working name)
 
-A native macOS app that shows a game's decisions, iterations and live session activity on a second monitor. Humans and agents both read and write it. Its files stay the source of truth; there's no database.
+A native macOS app that shows a game's decisions, iterations and live session activity on a second monitor. People and agents both read and write it. Its board files are the source of truth; there's no database. **The name and app icon come after the app is finished.**
 
-**Status:** design phase. The complete native walkthrough (28 screens, `design/walkthrough/`) is waiting for the owner's final approval: https://claude.ai/artifact/9JphHUktDjeQCY22fQJvkF. The app isn't built yet.
+## Status
 
-- Design walkthrough: https://claude.ai/artifact/FkEZXytUTnh6ZaKhdVp4Bs
-- Identity: a gallery wall, neutral paper and graphite, one signature colour (Vermilion `#E8432A` light / `#FF5A3C` dark). Type: **B · System** (SF Pro, evenly spaced digits), chosen by the owner on 2026-11-30.
-- Views over one set of data: **Library** (by topic, by date) and **Canvas** (freeform boards with connections).
-- Agent integration and data format: `docs/agent-architecture.md` (tests in `spikes/storage/`).
-- Review page (type, views, agents): https://claude.ai/artifact/Encvb5hX6xERunkRSAEwqB
-- Stack (planned): SwiftUI for macOS, built with XcodeGen. Agents use a `canvas` command line tool and an MCP tool (the official MCP Swift SDK needs the owner's approval first).
+| Step | What | State |
+|---|---|---|
+| Design | 28-screen native walkthrough ([page](https://claude.ai/artifact/9JphHUktDjeQCY22fQJvkF)) | approved 2026-11-30 |
+| 1 | Core: file format, safe writes, lock rules, undo, health check (`core/`) | built, waiting for review |
+| 2 | Library, read-only, from imported files | not started |
+| 3 | Canvas | not started |
+| 4 | `canvas` command for agents, live updates | not started |
 
-## Folders
+No app window exists yet.
 
-- `design/walkthrough/`: the current screens. Renderer: `design/native/Walkthrough.swift`. Older folders (`screens`, `screens-bw`, `native/screens`) are earlier rounds, kept as history.
+## Build and test
 
-- `design/native/`: the SwiftUI design renderer (`Render.swift`) and its screens. **Use these for type.** The older HTML mock-ups silently rendered Georgia and Helvetica.
-- `design/screens/`: rendered screens in the Vermilion palette (design system, every view and state).
-- `design/screens-bw/`: the same screens in pure black, grey and white, for comparison (https://claude.ai/artifact/Cy2ua1a7XJarm1nDomqhot).
-- `design/mockups/`: the mock-up renderer (`ds.css` tokens and components, `gen.py` screens, `sys.py` the system sheet). The images it reads aren't kept here; they come from the game's `gen-contents`.
+On this Mac, builds go through the resource guard (never bypass it; exit 75 means wait).
+
+```bash
+cd core && resource-guard run -- swift test
+```
+```bash
+cd core && resource-guard run -- swift run -c release board-stress
+```
+
+`board-stress sample <new-board-folder> <path/to/gen-contents>` makes a small real board to look at; `board-stress schema` prints the JSON Schema (published in `docs/board.schema.json`). Last stress output: `core/stress-results.txt`.
+
+## Design
+
+- Look: **B · System** type (SF Pro, evenly spaced digits), Vermilion `#E8432A` light / `#FF5A3C` dark, native macOS.
+- Views over one set of data: **Library** (by topic, by date) and **Canvas** (freeform, with connections).
+- Data and agent access: `docs/agent-architecture.md`.
+- Current screens: `design/walkthrough/` (renderer `design/native/Walkthrough.swift`). Other `design/` folders are earlier rounds; the HTML-drawn ones silently used Georgia and Helvetica.
