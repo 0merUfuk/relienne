@@ -9,7 +9,8 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 | Design | 28-screen native walkthrough ([page](https://claude.ai/artifact/9JphHUktDjeQCY22fQJvkF)) | approved 2026-11-30 |
 | 1 | Core: file format, safe writes, lock rules, undo, health check (`core/`) | approved 2026-11-30 |
 | 2 | Library window, read-only, from imported files (`app/`, `core/Sources/BoardImport`) | built, waiting for review |
-| 3 | Canvas | not started |
+| 3a | Canvas: see and arrange cards (several canvases, tray, drag, pan, zoom, remove, undo) | built, waiting for review |
+| 3b | Canvas: frames, notes, labelled connections, selecting several, right-click group actions | not started |
 | 4 | `canvas` command for agents, live updates | not started |
 
 ## Run the app
@@ -25,9 +26,13 @@ First run: pick a game, check what the importer found, press Import. The board i
 
 **What the importer reads:** every copy of the game folder (main checkout and git worktrees), pictures at the top of each `gen-contents/iter-NN/` (not subfolders; git-lfs placeholder files are skipped), `Decision (owner, …)` lines in `_notes.md`, and headline entries of `docs/direction-log.md`. It never guesses: unclear records go to "Needs your eye". Only clear records that name their pictures, or are locks, start ticked.
 
-Developer checks: `board-stress preview <game>` (reads only), `board-stress import <game> <new test board>`. Debug builds accept `--board`, `--game`, `--snapshot <folder>` and `--auto-import` (only with `--board`). Offscreen snapshots don't draw system glass, so the sidebar and the selected toolbar tab appear blank in them.
+Developer checks: `board-stress preview <game>` (reads only), `board-stress import <game> <new test board>`, `board-stress check <board>` (reads only). Debug builds accept `--board`, `--game`, `--snapshot <folder>` and `--auto-import` (only with `--board`). Offscreen snapshots don't draw system glass, so the sidebar and the selected toolbar tab appear blank in them.
 
 **Click check (Debug):** `--click-script <file> --board <test board>` makes the app send clicks and keys to its own window and print what changed (steps are listed in `app/Sources/ClickCheck.swift`). It needs neither the screen nor the pointer. Add `--as-focused`: a background window ignores the first click on its content, as Mac apps do by default, and this makes the views take it. It stands in for a window in front; it isn't a real mouse. Run it from a copy of the app with its own bundle identifier, built into another `-derivedDataPath`, so the copy you're using isn't replaced.
+
+## Canvas
+
+Drag a thing up from the tray (or double-click it) to put it on the open canvas. Drag cards to move them, two-finger scroll or drag the background to pan, pinch or ⌘-scroll to zoom, ⌘0 to fit. Space is Quick Look, Return or double-click opens the card in Library, ⌫ takes it off the canvas (it stays in Library). Edit ▸ Undo covers placing, moving and removing. Double-click a canvas name to rename it; only an empty canvas can be removed. The tray follows the sidebar topic and Show Candidates. The card you moved last lies on top.
 
 ## Build and test
 

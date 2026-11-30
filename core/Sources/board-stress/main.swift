@@ -67,6 +67,11 @@ if args.first == "import", args.count == 3 {   // the app's own import, into a N
     print("health check \(String(format: "%.1f", Date().timeIntervalSince(checkStart))) s: \(problems.count) problems"); problems.prefix(8).forEach { print("  \($0)") }
     exit(0)
 }
+if args.first == "check", args.count == 2 {      // reads an existing board and reports problems
+    let problems = try Workspace.open(at: URL(fileURLWithPath: args[1])).check()
+    print("health check: \(problems.count) problems"); problems.prefix(12).forEach { print("  \($0)") }
+    exit(problems.isEmpty ? 0 : 1)
+}
 if args.first == "schema" {
     let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     print(String(decoding: try e.encode(Schema.jsonSchema()), as: UTF8.self)); exit(0)

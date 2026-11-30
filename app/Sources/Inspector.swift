@@ -106,6 +106,10 @@ private struct Info: View {
         } else {
             rows.append(("Pictures", pictures.isEmpty ? "none named" : "\(pictures.count)"))
         }
+        if record.type != .iteration {
+            let on = model.canvases(showing: record.id)
+            rows.append(("On canvases", on.isEmpty ? "none yet" : on.joined(separator: " · ")))
+        }
         if !pictures.isEmpty { rows.append(("Original", pictures.contains { model.moved.contains($0.id) } ? "moved" : "in place")) }
         return rows
     }
@@ -147,6 +151,9 @@ private struct ActivityList: View {
         case "add art": "added the picture"
         case "add iteration": "added the round"
         case "add note": "added the note"
+        case "new canvas": "made the canvas"
+        case "rename canvas": "renamed a canvas to"
+        case "remove canvas": "removed the canvas"
         case "mark locked": "locked"
         case "mark chosen": "marked as chosen"
         case "found another copy": "found another copy of"

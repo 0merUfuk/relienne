@@ -37,8 +37,7 @@ struct LibraryWindow: View {
         } detail: {
             Group {
                 if model.kind == .canvas {
-                    ContentUnavailableView("Canvas comes next", systemImage: "point.3.connected.trianglepath.dotted",
-                                           description: Text("The freeform view is step 3. It will show the same things as Library."))
+                    CanvasScreen()
                 } else if model.sidebar == .needsYou {
                     ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle",
                                            description: Text("Sessions will be able to add things here once the agent command is built."))
@@ -64,8 +63,13 @@ struct LibraryWindow: View {
         }
     }
 
-    private var title: String { model.openRound ?? model.topic ?? model.game }
+    private var title: String { model.kind == .canvas ? model.game : model.openRound ?? model.topic ?? model.game }
     private var subtitle: String {
+        if model.kind == .canvas {
+            guard let board = model.board else { return "No canvases yet" }
+            let count = model.cardsInOrder.count
+            return count == 0 ? "\(board.title) · empty" : "\(board.title) · \(count) on this canvas"
+        }
         if let id = model.openRound, let round = model.library.all[id] { return round.title }
         let decided = model.library.decided(topic: model.topic)
         return "\(decided.filter { $0.status == .locked }.count) locked · \(decided.filter { $0.status == .chosen }.count) chosen"

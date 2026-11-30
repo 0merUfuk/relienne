@@ -40,6 +40,18 @@ final class AppModel {
     /// The order cards appear on screen, so the arrow keys can step through them.
     var visibleOrder: [String] = []
 
+    // Canvas. See AppModel+Canvas.swift.
+    var boards: [Record] = []
+    /// Every canvas's cards: board id, then item id.
+    var layouts: [String: [String: CardState]] = [:]
+    var boardID: String?
+    /// When each card was last put down ("board/item"), so the one you touched last lies on top.
+    var touched: [String: String] = [:]
+    /// Where each canvas is scrolled and zoomed to, while the app is open.
+    var canvasViews: [String: CanvasView] = [:]
+    var canvasSize: CGSize = .zero
+    var renaming: String?
+
     private let options: LaunchOptions
     init(options: LaunchOptions = .fromCommandLine()) {
         self.options = options
@@ -69,12 +81,23 @@ final class AppModel {
             let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>)? in
                 guard let items = try? ws.find(Query(includeArchived: true)) else { return nil }
                 let moved = Set(items.filter { $0.type == .art && !ws.originalLooksPresent($0) }.map(\.id))
-                return (Library(items), Array(((try? ws.activity()) ?? []).suffix(300).reversed()), moved)
+                return (Library(items), Array(((try? ws.activity()) ?? []).filter { !$0.path.contains("/place/") }.suffix(300).reversed()), moved)
             }.value
             guard let result else { errorMessage = "The board couldn't be read."; return }
+            let first = library.all.isEmpty
             (library, activity, moved) = result
-            if selection == nil || library.all[selection!] == nil { selection = library.decided().first?.id }
+            loadCanvases()
+            // Pick something on the first read; later, keep "nothing selected" if that's what it was.
+            if (first && selection == nil) || selection.map({ library.all[$0] == nil }) == true { selection = library.decided().first?.id }
         }
+    }
+
+    func refreshActivity() { reload() }
+
+    /// Runs a save and shows why if it was refused.
+    @discardableResult
+    func attempt(_ work: () throws -> Void) -> Bool {
+        do { try work(); return true } catch { errorMessage = "\(error)"; return false }
     }
 
     // MARK: first run and import
