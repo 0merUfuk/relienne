@@ -3,6 +3,7 @@
 //   swift run board-stress sample <board> <gen-contents>   a small real board (Sample.swift)
 //   swift run board-stress schema                prints the JSON Schema
 import BoardCore
+import BoardImport
 import Foundation
 
 let args = Array(CommandLine.arguments.dropFirst())
@@ -24,6 +25,46 @@ if args.first == "sample", args.count == 3 {
     let ws = try Workspace.open(at: URL(fileURLWithPath: args[1]))
     print("items \(try ws.find().count), locked \(try ws.find(Query(status: .locked)).count), cards on Look \(ws.cards(on: "look").count), activity \(try ws.activity().count)")
     let problems = try ws.check(); print("health check: \(problems.count) problems"); problems.forEach { print($0) }
+    exit(0)
+}
+if args.first == "preview", args.count >= 2 {     // reads only: shows what an import would offer
+    let plan = try Scanner.scan(Scanner.sources(forGame: URL(fileURLWithPath: args[1])))
+    print("copies read: \(plan.sources.map(\.label).joined(separator: " | "))")
+    print("placeholder files skipped \(plan.placeholders), decisions starting ticked \(plan.decisions.filter(\.startsTicked).count)")
+    print("rounds \(plan.iterations.count), different pictures \(plan.pictureCount), left out (subfolders) \(plan.iterations.reduce(0) { $0 + $1.skippedInSubfolders })")
+    let clear = plan.decisions.filter(\.isClear), doubtful = plan.decisions.filter { !$0.isClear }
+    print("decisions: clear \(clear.count) (with pictures \(clear.filter { !$0.picks.isEmpty }.count)), needs your eye \(doubtful.count)")
+    for (why, list) in Dictionary(grouping: doubtful, by: { $0.doubt!.replacingOccurrences(of: #""[^"]+""#, with: "…", options: .regularExpression).replacingOccurrences(of: #"iter-\d+"#, with: "iter-N", options: .regularExpression) }).sorted(by: { $0.value.count > $1.value.count }) { print("   \(list.count)  \(why)") }
+    if args.contains("--list") {
+        for d in plan.decisions where d.sourceFile.hasPrefix("iter") {
+            let names = d.picks.compactMap { fp in plan.iterations.flatMap(\.pictures).first { $0.fingerprint == fp }?.name }
+            print("\(d.isClear ? "CLEAR" : "eye  ") \(d.iteration!) \(d.status.rawValue) picks=[\(names.joined(separator: ", "))]\(d.doubt.map { " — " + $0 } ?? "")\n      \(d.text.prefix(210))")
+        }
+        print("--- clear log entries")
+        for d in clear where d.sourceFile.hasPrefix("direction") { print("  \(d.date ?? "?") \(d.status.rawValue) [\(d.topic)] \(d.title.prefix(80))") }
+        print("--- topics: " + Dictionary(grouping: plan.iterations, by: \.topic).map { "\($0.key) \($0.value.count)" }.sorted().joined(separator: ", "))
+        for r in plan.iterations.prefix(26) { print("  \(r.id) [\(r.topic)] \(r.date ?? "no date") \(r.title.prefix(74)) (\(r.pictures.count))") }
+    }
+    exit(0)
+}
+if args.first == "import", args.count == 3 {   // the app's own import, into a NEW test board
+    let game = URL(fileURLWithPath: args[1]), board = URL(fileURLWithPath: args[2])
+    var plan: ImportPlan!
+    let scanStart = Date(); plan = try Scanner.scan(Scanner.sources(forGame: game)); print("scan \(String(format: "%.1f", Date().timeIntervalSince(scanStart))) s")
+    let ticked = Dictionary(uniqueKeysWithValues: plan.decisions.filter(\.startsTicked).map { ($0.id, $0.status) })
+    let ws = try Workspace.create(at: board, game: "Skyscraper Cleaners", sourceRoots: [game.path])
+    let applyStart = Date(); let report = Importer.apply(plan, choice: ImportChoice(decisions: ticked), to: ws)
+    print("import \(String(format: "%.1f", Date().timeIntervalSince(applyStart))) s: pictures \(report.pictures)/\(plan.pictureCount), rounds \(report.rounds)/\(plan.iterations.count), decisions \(report.decisions)/\(ticked.count), problems \(report.problems.count)")
+    report.problems.prefix(10).forEach { print("  problem: \($0)") }
+    let loadStart = Date(); let items = try ws.find(Query(includeArchived: true)); let lib = Library(items); _ = try ws.activity()
+    print("open the board (items + activity) \(String(format: "%.2f", Date().timeIntervalSince(loadStart))) s")
+    print("wall: \(lib.decided().count) decided (\(lib.count(.locked)) locked, \(lib.count(.chosen)) chosen), candidates \(lib.candidates().count), rounds \(lib.rounds().count)")
+    print("topics: " + lib.topics().map { "\($0.name) \($0.decided)" }.joined(separator: ", "))
+    for d in lib.decided() { print("  \(d.status!.rawValue) [\(d.topic ?? "-")] \(d["iteration"]?.stringValue ?? "") \(d.title.prefix(60)) — \(lib.pictures(of: d).count) pictures") }
+    let again = Importer.apply(plan, choice: ImportChoice(decisions: ticked), to: ws)
+    print("importing again adds: rounds \(again.rounds), decisions \(again.decisions), problems \(again.problems.count)")
+    let checkStart = Date(); let problems = try ws.check()
+    print("health check \(String(format: "%.1f", Date().timeIntervalSince(checkStart))) s: \(problems.count) problems"); problems.prefix(8).forEach { print("  \($0)") }
     exit(0)
 }
 if args.first == "schema" {

@@ -34,6 +34,9 @@ public enum Schema {
             .init("art", .stringList, "ids of the pictures a decision is about"),
             .init("files", .objectList, "pictures: fingerprint, name, paths, thumb"),
             .init("decision", .object, "who set the status, when, with which words"),
+            .init("date", .string, "the day a round was made, YYYY-MM-DD"),
+            .init("decidedOn", .string, "the day the owner decided, YYYY-MM-DD, when imported from older notes"),
+            .init("source", .object, "where an imported record was read from: file, line, text"),
         ]
         case .link: common + [
             .init("from", .string, required: true, "item id"),

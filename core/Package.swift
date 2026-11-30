@@ -5,10 +5,12 @@ import PackageDescription
 let package = Package(
     name: "BoardCore",
     platforms: [.macOS(.v14)],
-    products: [.library(name: "BoardCore", targets: ["BoardCore"])],
+    products: [.library(name: "BoardCore", targets: ["BoardCore"]), .library(name: "BoardImport", targets: ["BoardImport"])],
     targets: [
         .target(name: "BoardCore"),
-        .executableTarget(name: "board-stress", dependencies: ["BoardCore"]),
+        .target(name: "BoardImport", dependencies: ["BoardCore"]),
+        .executableTarget(name: "board-stress", dependencies: ["BoardCore", "BoardImport"]),
         .testTarget(name: "BoardCoreTests", dependencies: ["BoardCore"]),
+        .testTarget(name: "BoardImportTests", dependencies: ["BoardImport"]),
     ]
 )

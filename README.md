@@ -7,12 +7,25 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 | Step | What | State |
 |---|---|---|
 | Design | 28-screen native walkthrough ([page](https://claude.ai/artifact/9JphHUktDjeQCY22fQJvkF)) | approved 2026-11-30 |
-| 1 | Core: file format, safe writes, lock rules, undo, health check (`core/`) | built, waiting for review |
-| 2 | Library, read-only, from imported files | not started |
+| 1 | Core: file format, safe writes, lock rules, undo, health check (`core/`) | approved 2026-11-30 |
+| 2 | Library window, read-only, from imported files (`app/`, `core/Sources/BoardImport`) | built, waiting for review |
 | 3 | Canvas | not started |
 | 4 | `canvas` command for agents, live updates | not started |
 
-No app window exists yet.
+## Run the app
+
+```bash
+cd app && xcodegen generate && resource-guard run -- xcodebuild -project GameCanvas.xcodeproj -scheme GameCanvas -configuration Debug -derivedDataPath ../build/DerivedData build
+```
+```bash
+open "build/DerivedData/Build/Products/Debug/Game Canvas.app"
+```
+
+First run: pick a game, check what the importer found, press Import. The board is created in `~/Documents/Game Canvas/`. Game folders are only read.
+
+**What the importer reads:** every copy of the game folder (main checkout and git worktrees), pictures at the top of each `gen-contents/iter-NN/` (not subfolders; git-lfs placeholder files are skipped), `Decision (owner, …)` lines in `_notes.md`, and headline entries of `docs/direction-log.md`. It never guesses: unclear records go to "Needs your eye". Only clear records that name their pictures, or are locks, start ticked.
+
+Developer checks: `board-stress preview <game>` (reads only), `board-stress import <game> <new test board>`. Debug builds accept `--board`, `--game`, `--snapshot <folder>` and `--auto-import` (only with `--board`). Offscreen snapshots don't draw system glass, so the sidebar and the selected toolbar tab appear blank in them.
 
 ## Build and test
 

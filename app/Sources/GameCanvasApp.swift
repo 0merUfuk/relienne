@@ -1,0 +1,40 @@
+import SwiftUI
+
+@main
+struct GameCanvasApp: App {
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        Window("Game Canvas", id: "main") {
+            RootView()
+                .environment(model)
+                .frame(minWidth: 900, minHeight: 600)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.reload() }
+                #if DEBUG
+                .task { await Snapshot.run(model) }
+                #endif
+        }
+        .defaultSize(width: 1440, height: 900)
+        .commands {
+            SidebarCommands()
+            CommandGroup(before: .sidebar) {
+                Button("Library") { model.kind = .library }.keyboardShortcut("1")
+                Button("Canvas") { model.kind = .canvas }.keyboardShortcut("2")
+                Divider()
+                Button("By Topic") { model.kind = .library; model.mode = .topic; model.openRound = nil }.keyboardShortcut("1", modifiers: [.control, .command])
+                Button("By Date") { model.kind = .library; model.mode = .date }.keyboardShortcut("2", modifiers: [.control, .command])
+                Toggle("Show Candidates", isOn: $model.showCandidates).keyboardShortcut("c", modifiers: [.shift, .command])
+                Divider()
+                Button(model.showInspector ? "Hide Inspector" : "Show Inspector") { model.showInspector.toggle() }.keyboardShortcut("i", modifiers: [.option, .command])
+                Button("Activity") { model.showInspector = true; model.inspectorTab = 1 }.keyboardShortcut("a", modifiers: [.option, .command])
+                Divider()
+                Button("Quick Look") { model.toggleQuickLook() }.keyboardShortcut("y").disabled(model.selected == nil)
+                Button("Open Decision Page") { model.openPage() }.keyboardShortcut("o").disabled(AppModel.webLink(model.selected) == nil)
+                Button("Show in Finder") { model.revealSelection() }.keyboardShortcut("r", modifiers: [.shift, .command]).disabled(model.selected == nil)
+                Button("Reload") { model.reload() }.keyboardShortcut("r")
+                Divider()
+            }
+            CommandGroup(replacing: .newItem) {}
+        }
+    }
+}

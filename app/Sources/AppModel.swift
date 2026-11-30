@@ -1,0 +1,190 @@
+import AppKit
+import BoardCore
+import BoardImport
+import SwiftUI
+
+enum SidebarChoice: Hashable { case needsYou, everything, topic(String) }
+enum LibraryMode: String, CaseIterable { case topic = "By Topic", date = "By Date" }
+enum ViewKind: String, CaseIterable { case library = "Library", canvas = "Canvas" }
+
+enum Stage {
+    case welcome
+    case working(String)
+    case review(ImportPlan)
+    case importing(Int, Int)
+    case ready
+}
+
+@MainActor @Observable
+final class AppModel {
+    var stage: Stage = .welcome
+    private(set) var workspace: Workspace?
+    private(set) var game = ""
+    private(set) var library = Library()
+    private(set) var activity: [ActivityEntry] = []
+    /// Pictures whose original can't be found right now.
+    private(set) var moved: Set<String> = []
+
+    var sidebar: SidebarChoice? = .everything { didSet { openRound = nil } }
+    var kind: ViewKind = .library
+    var mode: LibraryMode = .topic
+    var selection: String?
+    var openRound: String?
+    var search = ""
+    var showCandidates = false
+    var showInspector = true
+    var inspectorTab = 0
+    var quickLook: URL?
+    var quickLookItems: [URL] = []
+    var errorMessage: String?
+    /// The order cards appear on screen, so the arrow keys can step through them.
+    var visibleOrder: [String] = []
+
+    private let options: LaunchOptions
+    init(options: LaunchOptions = .fromCommandLine()) {
+        self.options = options
+        let remembered = options.board ?? UserDefaults.standard.string(forKey: "board").map { URL(fileURLWithPath: $0) }
+        if let remembered, FileManager.default.fileExists(atPath: remembered.appendingPathComponent("manifest.json").path) { open(remembered) }
+    }
+
+    var suggestedGame: URL? { options.game }
+    var topic: String? { if case .topic(let t) = sidebar { t } else { nil } }
+    var selected: Record? { selection.flatMap { library.all[$0] } }
+
+    // MARK: open and reload
+
+    func open(_ board: URL) {
+        do {
+            let ws = try Workspace.open(at: board)
+            workspace = ws; game = try ws.settings().game; stage = .ready
+            if options.board == nil { UserDefaults.standard.set(board.path, forKey: "board") }
+            reload()
+        } catch { errorMessage = "\(error)"; stage = .welcome }
+    }
+
+    /// Reads the board again. Used on start, with ⌘R and whenever the app comes to the front.
+    func reload() {
+        guard let ws = workspace, case .ready = stage else { return }
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>)? in
+                guard let items = try? ws.find(Query(includeArchived: true)) else { return nil }
+                let moved = Set(items.filter { $0.type == .art && !ws.originalLooksPresent($0) }.map(\.id))
+                return (Library(items), Array(((try? ws.activity()) ?? []).suffix(300).reversed()), moved)
+            }.value
+            guard let result else { errorMessage = "The board couldn't be read."; return }
+            (library, activity, moved) = result
+            if selection == nil || library.all[selection!] == nil { selection = library.decided().first?.id }
+        }
+    }
+
+    // MARK: first run and import
+
+    func scan(_ gameFolder: URL) {
+        stage = .working("Reading your game folder. Nothing is changed.")
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<ImportPlan, Error> in
+                Result { try Scanner.scan(Scanner.sources(forGame: gameFolder)) }
+            }.value
+            switch result {
+            case .success(let plan) where !plan.iterations.isEmpty:
+                pendingGame = gameFolder; stage = .review(plan)
+            case .success:
+                errorMessage = "I didn't find any rounds in a gen-contents folder there."; stage = .welcome
+            case .failure(let error):
+                errorMessage = "\(error)"; stage = .welcome
+            }
+        }
+    }
+    private var pendingGame: URL?
+
+    static func gameName(_ folder: URL) -> String {
+        folder.lastPathComponent.split(separator: "-").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+
+    /// Runs only after the owner presses Import.
+    func apply(_ plan: ImportPlan, _ choice: ImportChoice) {
+        guard let gameFolder = pendingGame else { return }
+        let name = Self.gameName(gameFolder)
+        let board = options.board ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Game Canvas/\(name).\(Product.packageExtension)")
+        stage = .importing(0, 1)
+        let progress: @Sendable (Int, Int) -> Void = { [weak self] done, total in
+            if done % 5 == 0 || done == total { Task { @MainActor in if case .importing = self?.stage { self?.stage = .importing(done, total) } } }
+        }
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<ImportReport, Error> in
+                Result {
+                    let ws = FileManager.default.fileExists(atPath: board.appendingPathComponent("manifest.json").path)
+                        ? try Workspace.open(at: board) : try Workspace.create(at: board, game: name, sourceRoots: [gameFolder.path])
+                    return Importer.apply(plan, choice: choice, to: ws, progress: progress)
+                }
+            }.value
+            switch result {
+            case .success(let report):
+                open(board)
+                if !report.problems.isEmpty {
+                    errorMessage = "Imported, but \(report.problems.count) things couldn't be saved:\n" + report.problems.prefix(6).joined(separator: "\n")
+                }
+            case .failure(let error):
+                errorMessage = "\(error)"; stage = .review(plan)
+            }
+        }
+    }
+
+    // MARK: pictures
+
+    /// The pictures behind a record, as files to show: the original, else the protected copy, else the saved preview.
+    func files(of record: Record) -> [(art: Record, url: URL)] {
+        guard let ws = workspace else { return [] }
+        return library.pictures(of: record).compactMap { art in
+            switch ws.original(of: art) {
+            case .original(let u), .kept(let u): (art, u)
+            case .missing: ws.thumbnailURL(of: art).map { (art, $0) }
+            }
+        }
+    }
+
+    func toggleQuickLook() {
+        if quickLook != nil { quickLook = nil; return }
+        guard let record = selected else { return }
+        quickLookItems = files(of: record).map(\.url)
+        quickLook = quickLookItems.first
+    }
+
+    func revealSelection() {
+        guard let record = selected, let first = files(of: record).first else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([first.url])
+    }
+
+    /// Board files can be written by agents, so only secure web links are ever opened.
+    static func webLink(_ record: Record?) -> URL? {
+        guard let s = record?["page"]?.stringValue, let u = URL(string: s), u.scheme == "https", u.host != nil else { return nil }
+        return u
+    }
+    func openPage() { if let u = Self.webLink(selected) { NSWorkspace.shared.open(u) } }
+
+    /// Called when the cards on screen change, so the inspector never shows something that isn't there.
+    func show(_ ids: [String]) {
+        visibleOrder = ids
+        selection = library.selection(keeping: selection, among: ids)
+    }
+
+    func step(_ offset: Int) {
+        guard !visibleOrder.isEmpty else { return }
+        let i = selection.flatMap { visibleOrder.firstIndex(of: $0) } ?? 0
+        selection = visibleOrder[min(max(i + offset, 0), visibleOrder.count - 1)]
+    }
+}
+
+/// `--board <folder>` opens a particular board; `--game <folder>` suggests a game on first run.
+struct LaunchOptions: Sendable {
+    var board: URL?
+    var game: URL?
+    static func fromCommandLine(_ args: [String] = CommandLine.arguments) -> LaunchOptions {
+        func value(_ flag: String) -> URL? {
+            guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+            return URL(fileURLWithPath: (args[i + 1] as NSString).expandingTildeInPath)
+        }
+        return LaunchOptions(board: value("--board"), game: value("--game"))
+    }
+}

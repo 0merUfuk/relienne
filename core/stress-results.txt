@@ -5,12 +5,12 @@
 
 [2] 8 sessions editing the SAME thing 40 times each
   PASS  edits kept                                           320/320, rev 321
-  PASS  stale saves refused and retried                      1705
+  PASS  stale saves refused and retried                      1185
   PASS  health check                                         0 problems
 
 [3] 20 rounds: kill 6 writing sessions mid-write (force quit), then inspect
-  PASS  half-written or lost records                         0 errors after 120 force quits, 30635 things on the board
-        interruptions left behind, all reported as warnings: 37
+  PASS  half-written or lost records                         0 errors after 120 force quits, 33114 things on the board
+        interruptions left behind, all reported as warnings: 59
   PASS  board still writable (locks freed)                   yes
 
 [4] a board kept in git: two branches change it, then merge
@@ -19,8 +19,8 @@
   PASS  both change the SAME thing (must stop for a human)   conflict
 
 [5] a large board
-  PASS  3000 things: search finds the right ones             1500 in 0.13 s
-  PASS  3000 things: health check                            0.24 s
-        adding one thing took 0.4 ms on average
+  PASS  3000 things: search finds the right ones             1500 in 0.11 s
+  PASS  3000 things: health check                            0.21 s
+        adding one thing took 0.3 ms on average
 
 ALL PASSED
