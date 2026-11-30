@@ -23,7 +23,7 @@ Items exist once. **Library** is a query over items (by topic, by date). **Canva
 - Every record has an `id`, a `rev` and the format version. A change must name the `rev` it read; a stale change is refused and the agent re-reads.
 - Writes are validated, atomic (temp file, then rename) and logged. Nothing is hard-deleted: records are archived.
 - Readers keep fields they don't know, so newer tools can add data (extensibility).
-- Status: `candidate → chosen → locked → superseded`. Locking needs your words (`--owner-said`) and copies the original into `keep/`. **This is a record, not security:** any program that can write files could fake it. Every lock appears in Activity so you can undo it.
+- Status: `candidate → chosen → locked → superseded`. Locking needs your words (`--owner-said`) and copies the original into `keep/`. **This is a record, not security:** any program that can write files could fake it. Every lock appears in Activity so you can undo it. The app writes through the same core (adding art, layout, notes, status). Whether sessions may lock at all is a setting; its default (on) awaits the owner's confirmation.
 
 ## Agent interface
 ```
