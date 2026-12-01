@@ -11,7 +11,7 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 | 2 | Library window, read-only, from imported files (`app/`, `core/Sources/BoardImport`) | built, waiting for review |
 | 3a | Canvas: see and arrange cards (several canvases, tray, drag, pan, zoom, remove, undo) | built, waiting for review |
 | 3b | Canvas: frames, notes, labelled connections, selecting several, right-click group actions | built, waiting for review |
-| 4 | `canvas` command for agents, live updates, Needs You, session notices with Undo, two-edits-at-once choice, agent permissions | built, waiting for review. The command is **not installed** and no game session has been told about it |
+| 4 | `canvas` command for agents, live updates, Needs You, session notices with Undo, two-edits-at-once choice, agent permissions | built, waiting for review. The command is installed at `~/.local/bin/canvas` (2026-12-01). **No game session has been told about it yet** |
 
 ## Run the app
 
@@ -46,6 +46,12 @@ cd core && resource-guard run -- swift build -c release --product canvas
 ```
 ```bash
 core/.build/release/canvas help
+```
+
+To install or update the copy on this Mac (it doesn't update itself when the code changes), run this after the release build; `rm ~/.local/bin/canvas` removes it:
+
+```bash
+install -m 755 core/.build/release/canvas ~/.local/bin/canvas
 ```
 
 `canvas help` is the guide agents read. The command always acts as a named session (`--as`), never as the owner. Every change names the `rev` it read (exit code 3 means someone changed it: read again). Marking something chosen or locked needs the owner's exact words (`--owner-said`). Nothing is deleted. This records who did what; it isn't security, since any program can edit the files, and `canvas check` reports that.
