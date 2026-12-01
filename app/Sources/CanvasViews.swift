@@ -2,7 +2,16 @@ import AppKit
 import BoardCore
 import SwiftUI
 
-private let space = "canvas"
+let canvasSpace = "canvas"
+
+/// What the pointer is dragging. Distances are in canvas points, positions on screen.
+enum CanvasDrag: Equatable {
+    case cards([String], by: CGSize)
+    case frame(String, held: [String], by: CGSize)
+    case resize(String, by: CGSize)
+    case marquee(CGRect)
+    case connect(String, to: CGPoint)
+}
 
 /// A thing being dragged up from the tray; `at` is where the pointer is, in the window's part of the canvas.
 struct TrayDrag: Equatable {
@@ -16,15 +25,26 @@ struct CanvasScreen: View {
     @FocusState private var focused: Bool
     @State private var panStart: CanvasView?
     @State private var pinchStart: CanvasView?
-    @State private var drag: (id: String, by: CGSize)?
+    @State private var drag: CanvasDrag?
     @State private var trayDrag: TrayDrag?
+    @State private var hovered: String?
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 background
-                if model.board != nil { cardLayer; dropPreview }
+                if model.board != nil {
+                    FrameLayer(drag: $drag, focus: { focused = true })
+                    LinkLayer(rects: screenRects, drag: drag)
+                    GroupBox_(rects: screenRects, drag: drag)
+                    cardLayer
+                    LinkLabels(rects: screenRects)
+                    DraftNote()
+                    ConnectHandles(rects: screenRects, hovered: $hovered, drag: $drag)
+                    dropPreview
+                }
                 emptyState.frame(width: proxy.size.width, height: proxy.size.height)
+                if model.board != nil { LinkBoxView(rects: screenRects, size: proxy.size) }
                 CanvasTabs().padding(14)
                 if model.board != nil {
                     HStack(alignment: .bottom) {
@@ -37,7 +57,7 @@ struct CanvasScreen: View {
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-            .coordinateSpace(name: space)
+            .coordinateSpace(name: canvasSpace)
             .clipped()
             .background(ScrollCatcher { delta, point, zooming in
                 if zooming { model.zoom(to: model.canvasView.zoom * (1 + delta.height * 0.01), around: point) }
@@ -55,17 +75,40 @@ struct CanvasScreen: View {
         }
         .focusable().focused($focused).focusEffectDisabled()
         .onAppear { focused = true }
-        .onChange(of: model.selection) { _, _ in if model.renaming == nil { focused = true } }
+        .onChange(of: undo, initial: true) { _, history in model.canvasUndo = history }
+        .onChange(of: model.selection) { _, _ in if !model.isTyping { focused = true } }
+        .onChange(of: model.isTyping) { _, typing in if !typing { focused = true } }
         // The canvas's keys. They also hear the name box inside it, so each one stands aside while a name is typed.
         .onKeyPress(.space) { onCanvas { model.toggleQuickLook() } }
-        .onKeyPress(.return) { guard let id = model.selection, model.cards[id] != nil else { return .ignored }; return onCanvas { model.showInLibrary(id) } }
-        .onKeyPress(keys: [.delete, .deleteForward]) { _ in onCanvas { model.removeSelectedCard(undo: undo) } }
-        .onDeleteCommand { _ = onCanvas { model.removeSelectedCard(undo: undo) } }
-        .onKeyPress(.escape) { onCanvas { model.selection = nil } }
+        .onKeyPress(.return) { guard let id = model.selection, model.cards[id] != nil else { return .ignored }; return onCanvas { open(id) } }
+        .onKeyPress(keys: [.delete, .deleteForward]) { _ in onCanvas { model.removeSelected(undo: undo) } }
+        .onDeleteCommand { _ = onCanvas { model.removeSelected(undo: undo) } }
+        .onKeyPress(.escape) { onCanvas { model.deselect() } }
+    }
+
+    /// Return or a double-click: a note opens for writing, anything else opens in Library.
+    private func open(_ id: String) {
+        if model.library.all[id]?.type == .note { model.editNote(id) } else { model.showInLibrary(id) }
+    }
+
+    /// Where every card is on screen right now, including while it's being dragged.
+    private var screenRects: [String: CGRect] {
+        let view = model.canvasView
+        return Dictionary(uniqueKeysWithValues: model.cardsInOrder.map { ($0.record.id, view.screen(liveRect($0.record.id, $0.state))) })
+    }
+
+    private func liveRect(_ id: String, _ state: CardState) -> CGRect {
+        var r = model.rect(id, state)
+        switch drag {
+        case .cards(let ids, let by) where ids.contains(id): r.origin.x += by.width; r.origin.y += by.height
+        case .frame(_, let held, let by) where held.contains(id): r.origin.x += by.width; r.origin.y += by.height
+        default: break
+        }
+        return r
     }
 
     private func onCanvas(_ act: () -> Void) -> KeyPress.Result {
-        guard model.renaming == nil else { return .ignored }
+        guard !model.isTyping else { return .ignored }
         act()
         return .handled
     }
@@ -79,52 +122,117 @@ struct CanvasScreen: View {
         DotGrid(view: model.canvasView)
             .background(Theme.wall)
             .contentShape(Rectangle())
-            .onTapGesture { model.selection = nil; model.renaming = nil; focused = true }
-            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(space))
+            .onTapGesture(coordinateSpace: .named(canvasSpace)) { point in clickedEmpty(at: point) }
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(canvasSpace))
                 .onChanged { value in
-                    let start = panStart ?? model.canvasView
-                    panStart = start
-                    model.setCanvasView(start.panned(by: value.translation))
+                    // Shift draws a box around cards; otherwise the canvas moves.
+                    if case .marquee = drag { drag = .marquee(box(value)) }
+                    else if panStart == nil && NSApp.currentEvent?.modifierFlags.contains(.shift) == true { drag = .marquee(box(value)) }
+                    else {
+                        let start = panStart ?? model.canvasView
+                        panStart = start
+                        model.setCanvasView(start.panned(by: value.translation))
+                    }
                 }
-                .onEnded { _ in panStart = nil })
+                .onEnded { _ in
+                    if case .marquee(let area) = drag {
+                        let rects = screenRects
+                        model.setGroup(model.cardsInOrder.map(\.record.id).filter { rects[$0]?.intersects(area) == true }
+                            .sorted { (rects[$0]!.minY, rects[$0]!.minX) < (rects[$1]!.minY, rects[$1]!.minX) })
+                        drag = nil
+                    }
+                    panStart = nil
+                })
+    }
+
+    private func box(_ value: DragGesture.Value) -> CGRect {
+        CGRect(x: min(value.startLocation.x, value.location.x), y: min(value.startLocation.y, value.location.y),
+               width: abs(value.translation.width), height: abs(value.translation.height))
+    }
+
+    private func clickedEmpty(at point: CGPoint) {
+        focused = true
+        if model.noteDraft != nil { model.saveNote(undo: undo); return }
+        if model.linkBox != nil { model.linkBox = nil; return }
+        model.renaming = nil; model.renamingFrame = nil
+        let spot = model.canvasView.canvas(point)
+        guard NSApp.currentEvent?.clickCount == 2, model.board != nil else { model.deselect(); return }
+        // Zoomed out, a double-click on a frame brings you to it. Up close it writes a note.
+        let under = model.frames.filter { $0.value.rect.contains(spot) }.min { $0.value.width * $0.value.height < $1.value.width * $1.value.height }
+        if model.canvasView.zoom < 0.8, let under { model.zoomToFrame(under.key) }
+        else { model.newNote(at: CGPoint(x: spot.x - CardState.defaultWidth / 2, y: spot.y - 28)) }
     }
 
     private var cardLayer: some View {
         let view = model.canvasView
         return ForEach(model.cardsInOrder, id: \.record.id) { card in
-            let moving = drag?.id == card.record.id
-            var frame = card.state.frame
-            if moving, let by = drag?.by { frame.origin.x += by.width; frame.origin.y += by.height }
+            let id = card.record.id
+            let frame = liveRect(id, card.state)
+            let moving = frame.origin != model.rect(id, card.state).origin
             let origin = view.screen(frame.origin)
-            return CanvasCard(record: card.record, lifted: moving)
-                .frame(width: frame.width, height: frame.height)
-                .opacity(matches(card.record) ? 1 : 0.25)
-                .onTapGesture {
-                    model.selection = card.record.id; focused = true
-                    if NSApp.currentEvent?.clickCount == 2 { model.showInLibrary(card.record.id) }
-                }
-                .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named(space))
-                    .onChanged { value in
-                        if drag == nil { model.selection = card.record.id; focused = true }
-                        let zoom = model.canvasView.zoom
-                        drag = (card.record.id, CGSize(width: value.translation.width / zoom, height: value.translation.height / zoom))
+            return Group {
+                if card.record.type == .note { NoteCard(record: card.record, lifted: moving) }
+                else { CanvasCard(record: card.record, lifted: moving) }
+            }
+            .frame(width: frame.width, height: frame.height)
+            .opacity(matches(card.record) ? 1 : 0.25)
+            .onTapGesture {
+                focused = true
+                if model.noteDraft?.id == id { return }
+                model.saveNote(undo: undo); model.linkBox = nil
+                let keys = NSApp.currentEvent?.modifierFlags ?? []
+                if keys.contains(.shift) || keys.contains(.command) { model.toggle(id); return }
+                model.marked = []; model.select(id)
+                if NSApp.currentEvent?.clickCount == 2 { open(id) }
+            }
+            .onHover { inside in hover(id, inside) }
+            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named(canvasSpace))
+                .onChanged { value in
+                    if drag == nil {
+                        model.saveNote(undo: undo); model.linkBox = nil
+                        if !model.selectedCards.contains(id) { model.marked = []; model.select(id) }
+                        focused = true
                     }
-                    .onEnded { _ in
-                        if let drag { model.move(drag.id, by: drag.by, undo: undo) }
-                        drag = nil
-                    })
-                .contextMenu {
-                    Button("Show in Library") { model.showInLibrary(card.record.id) }
-                    Button("Quick Look") { model.selection = card.record.id; model.toggleQuickLook() }
-                    Button("Show in Finder") { model.selection = card.record.id; model.revealSelection() }
-                    if AppModel.webLink(card.record) != nil { Button("Open Decision Page") { model.selection = card.record.id; model.openPage() } }
-                    Divider()
-                    Button("Remove from Canvas") { model.selection = card.record.id; model.removeSelectedCard(undo: undo) }
+                    let zoom = model.canvasView.zoom
+                    let group = model.selectedCards.contains(id) ? model.selectedCards : [id]
+                    drag = .cards(group, by: CGSize(width: value.translation.width / zoom, height: value.translation.height / zoom))
                 }
-                .scaleEffect(view.zoom, anchor: .topLeading)
-                .offset(x: origin.x, y: origin.y)
-                .zIndex(moving ? 1 : 0)
+                .onEnded { _ in
+                    if case .cards(let ids, let by) = drag { model.move(ids, by: by, undo: undo) }
+                    drag = nil
+                })
+            .contextMenu { menu(for: card.record) }
+            .scaleEffect(view.zoom, anchor: .topLeading)
+            .offset(x: origin.x, y: origin.y)
+            .zIndex(moving ? 1 : 0)
         }
+    }
+
+    private func hover(_ id: String, _ inside: Bool) {
+        if inside { hovered = id; return }
+        // The dots sit on the card's edge, so leaving waits a moment before they go.
+        Task { try? await Task.sleep(for: .milliseconds(350)); if hovered == id, drag == nil { hovered = nil } }
+    }
+
+    /// Right-clicking a card in a group acts on the group; any other card acts alone.
+    @ViewBuilder private func menu(for record: Record) -> some View {
+        let id = record.id
+        let group = model.selectedCards.contains(id) ? model.selectedCards : [id]
+        let pick = { if !model.selectedCards.contains(id) { model.marked = []; model.select(id) } }
+        if record.type == .note {
+            Button("Edit Note") { pick(); model.editNote(id) }
+        } else {
+            Button("Show in Library") { model.showInLibrary(id) }
+            Button("Quick Look") { pick(); model.toggleQuickLook() }
+            Button("Show in Finder") { pick(); model.revealSelection() }
+            if AppModel.webLink(record) != nil { Button("Open Decision Page") { pick(); model.openPage() } }
+        }
+        Divider()
+        Button("Group in a Frame") { pick(); model.groupInFrame(undo: undo) }
+        if group.count == 2 { Button("Connect") { model.connectSelected() } }
+        if group.count > 1 { Button("Tidy Selection") { model.tidySelected(undo: undo) } }
+        Divider()
+        Button("Remove from Canvas") { pick(); model.removeSelected(undo: undo) }
     }
 
     private func matches(_ record: Record) -> Bool {
@@ -162,12 +270,13 @@ struct CanvasScreen: View {
             } actions: {
                 Button("New Canvas") { model.newCanvas() }.buttonStyle(.borderedProminent)
             }
-        } else if model.cardsInOrder.isEmpty && trayDrag == nil {
+        } else if model.cardsInOrder.isEmpty && model.frames.isEmpty && model.noteDraft == nil && trayDrag == nil {
             ContentUnavailableView {
                 Label("An empty canvas", systemImage: "rectangle.dashed")
             } description: {
-                Text("Drag pictures up from the tray, or double-click one there.")
+                Text("Drag pictures up from the tray, or double-click to write a note.")
             } actions: {
+                Button("New Note") { model.newNote() }
                 Menu("Add a Whole Topic…") {
                     ForEach(model.library.topics().filter { $0.decided > 0 }, id: \.name) { topic in
                         Button("\(topic.name) · \(topic.decided)") { model.addTopic(topic.name, undo: undo) }
@@ -206,7 +315,7 @@ struct CanvasCard: View {
 
     var body: some View {
         let pictures = model.library.pictures(of: record)
-        let selected = model.selection == record.id
+        let selected = model.selection == record.id || model.marked.contains(record.id)
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if let first = pictures.first {
@@ -280,12 +389,12 @@ struct CanvasTabs: View {
                             .background(on ? Theme.card : .clear, in: Capsule())
                             .contentShape(Capsule())
                             .onTapGesture {
-                                model.boardID = board.id
+                                model.openCanvas(board.id)
                                 if NSApp.currentEvent?.clickCount == 2 { model.renaming = board.id }
                             }
                             .contextMenu {
-                                Button("Rename") { model.boardID = board.id; model.renaming = board.id }
-                                Button("Remove Empty Canvas") { model.removeCanvas(board.id) }.disabled(!(model.layouts[board.id]?.isEmpty ?? true))
+                                Button("Rename") { model.openCanvas(board.id); model.renaming = board.id }
+                                Button("Remove Empty Canvas") { model.removeCanvas(board.id) }.disabled(!model.canRemove(board.id))
                             }
                             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                     }
@@ -320,7 +429,7 @@ struct Tray: View {
                         model.selection = item.id
                         if NSApp.currentEvent?.clickCount == 2 { model.place(item.id, near: model.centreSpot, undo: undo) }
                     }
-                    .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
+                    .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(canvasSpace))
                         .onChanged { value in
                             if drag == nil { model.selection = item.id }
                             drag = TrayDrag(id: item.id, at: value.location)
@@ -387,7 +496,8 @@ private struct TrayList: View {
                                 TrayThumb(record: item).allowsHitTesting(false)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
-                                    Pin(status: item.status)
+                                    if item.type == .note { Text("Note").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary) }
+                                    else { Pin(status: item.status) }
                                 }
                                 Spacer(minLength: 0)
                             }

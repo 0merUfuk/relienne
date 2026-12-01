@@ -40,6 +40,16 @@ struct GameCanvasApp: App {
                 Button("Reload") { model.reload() }.keyboardShortcut("r")
                 Divider()
             }
+            CommandMenu("Canvas") {
+                Button("New Canvas") { model.kind = .canvas; model.newCanvas() }.disabled(model.workspace == nil)
+                Button("New Note") { model.newNote() }.keyboardShortcut("n", modifiers: [.shift, .command]).disabled(model.kind != .canvas || model.board == nil)
+                Divider()
+                Button("Group in a Frame") { model.groupInFrame(undo: model.canvasUndo) }.keyboardShortcut("g").disabled(model.kind != .canvas || model.selectedCards.isEmpty)
+                Button("Connect") { model.connectSelected() }.keyboardShortcut("l").disabled(model.kind != .canvas || model.selectedCards.count != 2)
+                Button("Tidy Selection") { model.tidySelected(undo: model.canvasUndo) }.keyboardShortcut("t", modifiers: [.control, .command]).disabled(model.kind != .canvas || model.selectedCards.count < 2)
+                Divider()
+                Button("Remove from Canvas") { model.removeSelected(undo: model.canvasUndo) }.disabled(model.kind != .canvas || (model.selectedCards.isEmpty && model.selectedFrame == nil && model.selectedLink == nil))
+            }
             CommandGroup(replacing: .newItem) {}
         }
     }

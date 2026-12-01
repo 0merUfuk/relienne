@@ -1,10 +1,11 @@
 #if DEBUG
 import AppKit
+import BoardCore
 import SwiftUI
 
 /// Developer check only: `--click-script <file> --board <test board>` makes the app send mouse and key events
 /// to its own window and print what changed after each one. It needs no access to the screen or the pointer.
-/// One step per line: `click x y`, `double x y`, `key space|left|right|escape`, `wait seconds`, `shot name`, `drag x1 y1 x2 y2 [shot-name]`, `type words`, `undo`, `redo`, `dark`, `light`, and three that bypass the mouse:
+/// One step per line: `click x y`, `double x y`, `key space|left|right|escape`, `wait seconds`, `shot name`, `drag x1 y1 x2 y2 [shot-name]`, `shift-click`, `shift-drag`, `group`, `connect`, `tidy`, `note`, `view zoom x y`, `type words`, `undo`, `redo`, `dark`, `light`, and three that bypass the mouse:
 /// `row n` (sidebar), `topic name` (the "Add a Whole Topic" menu), `candidates` (the View menu switch), `search words`.
 /// Points are measured from the window's top left corner.
 @MainActor
@@ -47,13 +48,13 @@ enum ClickCheck {
             let w = line.split(separator: " ").map(String.init)
             guard let op = w.first, !op.hasPrefix("#") else { continue }
             switch op {
-            case "click", "double":
+            case "click", "double", "shift-click":
                 if focused, let root = window.contentView?.superview { takeFirstClick(root) }
                 let point = NSPoint(x: Double(w[1]) ?? 0, y: window.frame.height - (Double(w[2]) ?? 0))
                 for count in 1...(op == "double" ? 2 : 1) {
                     for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                         number += 1
-                        if let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        if let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: op == "shift-click" ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
                             windowNumber: window.windowNumber, context: nil, eventNumber: number, clickCount: count, pressure: type == .leftMouseDown ? 1 : 0) {
                             NSApp.postEvent(e, atStart: false)
                         }
@@ -69,19 +70,23 @@ enum ClickCheck {
                         window.sendEvent(e)
                     }
                 }
+                // Keys go straight to the window (a background app has no key window), skipping the app's event loop.
+                // One empty event lets the loop finish its turn, which is what closes an undo step.
+                if let tick = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(tick, atStart: false) }
             case "shot": picture(w[1]); continue
             case "row":
                 // Selects a sidebar row through the list control itself (not a mouse click).
                 func table(in view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap { table(in: $0) }.first }
                 guard let root = window.contentView?.superview, let list = table(in: root), let n = Int(w[1]), n < list.numberOfRows else { print("no sidebar row \(w[1])"); continue }
                 list.selectRowIndexes([n], byExtendingSelection: false)
-            case "drag":
+            case "drag", "shift-drag":
                 let from = NSPoint(x: Double(w[1]) ?? 0, y: window.frame.height - (Double(w[2]) ?? 0))
                 let to = NSPoint(x: Double(w[3]) ?? 0, y: window.frame.height - (Double(w[4]) ?? 0))
                 if focused, let root = window.contentView?.superview { takeFirstClick(root) }
                 func send(_ type: NSEvent.EventType, _ p: NSPoint) async {
                     number += 1
-                    if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: op == "shift-drag" ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
                         windowNumber: window.windowNumber, context: nil, eventNumber: number, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
                         NSApp.postEvent(e, atStart: false)
                     }
@@ -98,6 +103,11 @@ enum ClickCheck {
             case "type":
                 if let field = window.firstResponder as? NSTextView { field.insertText(w.dropFirst().joined(separator: " "), replacementRange: field.selectedRange()) }
                 else { print("nothing is being typed into") }
+            case "view": model.setCanvasView(CanvasView(zoom: Double(w[1]) ?? 1, offset: CGSize(width: Double(w[2]) ?? 0, height: Double(w[3]) ?? 0)))
+            case "group": model.groupInFrame(undo: window.undoManager)
+            case "connect": model.connectSelected()
+            case "tidy": model.tidySelected(undo: window.undoManager)
+            case "note": model.newNote()
             case "undo": window.undoManager?.undo()
             case "redo": window.undoManager?.redo()
             case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -109,7 +119,8 @@ enum ClickCheck {
             default: print("unknown step \(line)"); continue
             }
             try? await Task.sleep(for: .milliseconds(700))
-            print("\(line)  →  \(state(model))")
+            let history = window.undoManager.map { "undo=\"\($0.undoActionName)\" open-groups=\($0.groupingLevel)" } ?? ""
+            print("\(line)  →  \(history) \(state(model))")
             if model.quickLook != nil { model.quickLook = nil; try? await Task.sleep(for: .milliseconds(300)) }
         }
         NSApp.terminate(nil)
@@ -119,8 +130,20 @@ enum ClickCheck {
         let what = m.selected.map { "\($0.id) “\($0.title.prefix(40))”" } ?? "nothing"
         let quick = m.quickLook.map { "OPEN \($0.lastPathComponent) of \(m.quickLookItems.count)" } ?? "closed"
         if m.kind == .canvas {
-            let places = m.cardsInOrder.map { "\($0.record.title.prefix(14))@\(Int($0.state.x)),\(Int($0.state.y))" }.joined(separator: "; ")
-            return "Canvas \(m.boards.map(\.title)) open=\(m.board?.title ?? "-") renaming=\(m.renaming != nil)\(m.renaming == nil ? "" : " box=\"\((NSApp.windows.first { $0.frame.width > 600 }?.firstResponder as? NSTextView)?.string ?? "?")\"") zoom=\(Int((m.canvasView.zoom * 100).rounded()))% offset=\(Int(m.canvasView.offset.width)),\(Int(m.canvasView.offset.height)) tray=\(m.trayItems.count) quicklook \(quick) | selected \(what) | cards \(m.cardsInOrder.count): \(places)"
+            let name = { (id: String) in String((m.library.all[id]?.title ?? id).prefix(12)) }
+            let places = m.cardsInOrder.map { "\(name($0.record.id))@\(Int($0.state.x)),\(Int($0.state.y))" }.joined(separator: "; ")
+            let frames = m.frames.values.map { "\($0.title)[\(Int($0.x)),\(Int($0.y)) \(Int($0.width))x\(Int($0.height))]" }.sorted().joined(separator: " ")
+            let lines = m.linksHere.map { "\(name($0.link.from))→\(name($0.link.to))“\($0.link.label)”" }.joined(separator: " ")
+            var extra: [String] = []
+            if m.marked.count > 1 { extra.append("group=\(m.marked.map(name).joined(separator: "+"))") }
+            if let id = m.selectedFrame { extra.append("frame-selected=\(m.frames[id]?.title ?? "?")") }
+            if m.selectedLink != nil { extra.append("line-selected") }
+            if let d = m.noteDraft { extra.append("writing-note=\"\(d.text)\"") }
+            if let b = m.linkBox { extra.append("label-box=\"\(b.label)\"") }
+            if m.renaming != nil || m.renamingFrame != nil {
+                extra.append("name-box=\"\((NSApp.windows.first { $0.frame.width > 600 }?.firstResponder as? NSTextView)?.string ?? "?")\"")
+            }
+            return "Canvas \(m.board?.title ?? "-") zoom=\(Int((m.canvasView.zoom * 100).rounded()))% offset=\(Int(m.canvasView.offset.width)),\(Int(m.canvasView.offset.height)) tray=\(m.trayItems.count) quicklook \(quick) selected=\(m.selection.map(name) ?? "-") \(extra.joined(separator: " ")) | cards \(m.cardsInOrder.count): \(places) | frames: \(frames) | lines: \(lines)"
         }
         return "\(m.kind.rawValue) | \(m.mode.rawValue) | topic \(m.topic ?? "all") | round \(m.openRound ?? "-") | inspector \(m.showInspector ? "tab \(m.inspectorTab)" : "hidden") | quicklook \(quick) | selected \(what)"
     }

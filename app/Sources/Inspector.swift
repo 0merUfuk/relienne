@@ -12,6 +12,8 @@ struct InspectorView: View {
             ScrollView {
                 Group {
                     if model.inspectorTab == 1 { ActivityList() }
+                    else if model.kind == .canvas && model.marked.count > 1 { GroupInfo() }
+                    else if model.kind == .canvas && model.selected == nil && model.board != nil { CanvasInfo() }
                     else if let record = model.selected { Info(record: record).id(record.id) }
                     else { Text("Select something to see where it came from.").font(.system(size: 12.5)).foregroundStyle(.secondary) }
                 }
@@ -51,7 +53,7 @@ private struct Info: View {
                 }
             }
             Text(record.title).font(.system(size: 20, weight: .bold)).padding(.top, 14).textSelection(.enabled)
-            if record.type != .iteration { Pin(status: record.status).padding(.top, 6) }
+            if record.type != .iteration && record.type != .note { Pin(status: record.status).padding(.top, 6) }
             if let quote = record["quote"]?.stringValue {
                 Text("“\(quote)”").font(.system(size: 14)).padding(.top, 12).textSelection(.enabled)
                 Text(["You", shortDay(record["decidedOn"]?.stringValue)].compactMap { $0 }.joined(separator: " · ")).font(Theme.fact).foregroundStyle(.tertiary).padding(.top, 4)
@@ -76,7 +78,9 @@ private struct Info: View {
                 VStack(alignment: .leading, spacing: 8) { buttons(pictures) }
             }.controlSize(.small).padding(.top, 12)
 
-            if let text = record["text"]?.stringValue { note("Notes", text) }
+            ConnectionList(record: record)
+
+            if let text = record["text"]?.stringValue { note(record.type == .note ? "Note" : "Notes", text) }
             if let source = record["source"]?.objectValue, let text = source["text"]?.stringValue {
                 note("Read from \(source["file"]?.stringValue ?? "old notes"), line \(source["line"]?.intValue ?? 0)",
                      text.replacingOccurrences(of: #"^\s*(?:[-*]\s+|#{1,6}\s+)"#, with: "", options: .regularExpression).replacingOccurrences(of: "**", with: ""))
@@ -103,7 +107,7 @@ private struct Info: View {
         if record.type == .art, let file = record["files"]?.arrayValue?.first?.objectValue {
             rows.append(("File", file["name"]?.stringValue ?? ""))
             if let w = file["width"]?.intValue, let h = file["height"]?.intValue { rows.append(("Size", "\(w) × \(h)")) }
-        } else {
+        } else if record.type != .note {
             rows.append(("Pictures", pictures.isEmpty ? "none named" : "\(pictures.count)"))
         }
         if record.type != .iteration {
@@ -151,6 +155,10 @@ private struct ActivityList: View {
         case "add art": "added the picture"
         case "add iteration": "added the round"
         case "add note": "added the note"
+        case "new connection", "change connection", "remove connection": connection(e)
+        case "edit note": "changed the note"
+        case "restore note": "brought back the note"
+        case "archive": e.after["type"]?.stringValue == "note" ? "removed the note" : "put away"
         case "new canvas": "made the canvas"
         case "rename canvas": "renamed a canvas to"
         case "remove canvas": "removed the canvas"
@@ -160,6 +168,13 @@ private struct ActivityList: View {
         default: e.action
         }
         return "\(who) \(did) \(title)"
+    }
+
+    /// "connected A → B", read from the two ends of the line.
+    private func connection(_ e: ActivityEntry) -> String {
+        let name = { (key: String) in e.after[key]?.stringValue.flatMap { model.library.all[$0]?.title } ?? "something" }
+        let did = e.action == "new connection" ? "connected" : e.action == "change connection" ? "changed the line from" : "removed the line from"
+        return "\(did) \(name("from")) → \(name("to"))"
     }
 
     private func when(_ iso: String) -> String {

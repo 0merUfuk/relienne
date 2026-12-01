@@ -28,7 +28,17 @@ final class AppModel {
     var sidebar: SidebarChoice? = .everything { didSet { openRound = nil } }
     var kind: ViewKind = .library
     var mode: LibraryMode = .topic
-    var selection: String?
+    /// The thing the inspector shows, shared by Library and Canvas. Choosing something outside a group of cards ends the group.
+    var selection: String? {
+        didSet {
+            if let selection, !marked.contains(selection) { marked = [] }
+            if selection != nil { selectedFrame = nil; selectedLink = nil }
+        }
+    }
+    /// Two or more cards selected together on a canvas, in the order they were picked.
+    var marked: [String] = []
+    var selectedFrame: String?
+    var selectedLink: String?
     var openRound: String?
     var search = ""
     var showCandidates = false
@@ -51,6 +61,13 @@ final class AppModel {
     var canvasViews: [String: CanvasView] = [:]
     var canvasSize: CGSize = .zero
     var renaming: String?
+    var frameLayouts: [String: [String: FrameState]] = [:]
+    var links: [String: LinkState] = [:]
+    var renamingFrame: String?
+    var noteDraft: NoteDraft?
+    var linkBox: LinkBox?
+    /// The canvas window's Undo history, so menu commands can be undone like everything else.
+    @ObservationIgnored weak var canvasUndo: UndoManager?
 
     private let options: LaunchOptions
     init(options: LaunchOptions = .fromCommandLine()) {
@@ -81,7 +98,7 @@ final class AppModel {
             let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>)? in
                 guard let items = try? ws.find(Query(includeArchived: true)) else { return nil }
                 let moved = Set(items.filter { $0.type == .art && !ws.originalLooksPresent($0) }.map(\.id))
-                return (Library(items), Array(((try? ws.activity()) ?? []).filter { !$0.path.contains("/place/") }.suffix(300).reversed()), moved)
+                return (Library(items), Array(((try? ws.activity()) ?? []).filter { !$0.path.contains("/place/") && !$0.path.contains("/frames/") }.suffix(300).reversed()), moved)
             }.value
             guard let result else { errorMessage = "The board couldn't be read."; return }
             let first = library.all.isEmpty
@@ -93,6 +110,14 @@ final class AppModel {
     }
 
     func refreshActivity() { reload() }
+
+    /// Reads a few things again, so a change shows at once without reading the whole board.
+    func readAgain(_ ids: [String]) {
+        guard let ws = workspace, !ids.isEmpty else { return }
+        var all = library.all
+        for id in ids { all[id] = try? ws.item(id) }
+        library = Library(Array(all.values))
+    }
 
     /// Runs a save and shows why if it was refused.
     @discardableResult

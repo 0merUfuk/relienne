@@ -10,7 +10,7 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 | 1 | Core: file format, safe writes, lock rules, undo, health check (`core/`) | approved 2026-11-30 |
 | 2 | Library window, read-only, from imported files (`app/`, `core/Sources/BoardImport`) | built, waiting for review |
 | 3a | Canvas: see and arrange cards (several canvases, tray, drag, pan, zoom, remove, undo) | built, waiting for review |
-| 3b | Canvas: frames, notes, labelled connections, selecting several, right-click group actions | not started |
+| 3b | Canvas: frames, notes, labelled connections, selecting several, right-click group actions | built, waiting for review |
 | 4 | `canvas` command for agents, live updates | not started |
 
 ## Run the app
@@ -33,6 +33,11 @@ Developer checks: `board-stress preview <game>` (reads only), `board-stress impo
 ## Canvas
 
 Drag a thing up from the tray (or double-click it) to put it on the open canvas. Drag cards to move them, two-finger scroll or drag the background to pan, pinch or ⌘-scroll to zoom, ⌘0 to fit. Space is Quick Look, Return or double-click opens the card in Library, ⌫ takes it off the canvas (it stays in Library). Edit ▸ Undo covers placing, moving and removing. Double-click a canvas name to rename it; only an empty canvas can be removed. The tray follows the sidebar topic and Show Candidates. The card you moved last lies on top.
+
+- **Notes:** double-click empty space (or ⇧⌘N, or New Note). Return keeps it, ⌥Return makes a new line, clicking away keeps it. An empty note is never created. A note taken off a canvas waits in the tray, because Library doesn't list notes.
+- **Several cards:** Shift- or ⌘-click, or Shift-drag a box. They move and are removed together. ⌃⌘T tidies them.
+- **Frames:** ⌘G puts the selection in a named frame. Drag the name to move the frame with the cards inside it, drag the corner to resize, double-click the name to rename. ⌫ removes the frame and keeps the cards. Zoomed out below 80%, double-clicking inside a frame zooms to it.
+- **Connections:** drag from a dot on a card to another card, or select two and press ⌘L. Type words or pick common ones; they're optional. Click a line's words (or its dot) to change or remove it. A line shows on every canvas that has both of its ends.
 
 ## Build and test
 
