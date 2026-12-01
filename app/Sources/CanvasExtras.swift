@@ -102,6 +102,7 @@ private struct FrameNameBox: View {
     @Environment(\.undoManager) private var undo
     let id: String
     @State var name: String
+    @State private var was = ""
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -111,10 +112,10 @@ private struct FrameNameBox: View {
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 7))
             .padding(4)
             .focused($typing)
-            .onAppear { typing = true }
-            .onSubmit { model.renameFrame(id, to: name, undo: undo) }
+            .onAppear { was = name; typing = true }
+            .onSubmit { model.renameFrame(id, to: name, was: was, undo: undo) }
             .onExitCommand { model.renamingFrame = nil }
-            .onChange(of: typing) { _, now in if !now && model.renamingFrame == id { model.renameFrame(id, to: name, undo: undo) } }
+            .onChange(of: typing) { _, now in if !now && model.renamingFrame == id { model.renameFrame(id, to: name, was: was, undo: undo) } }
     }
 }
 

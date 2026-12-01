@@ -53,13 +53,15 @@ private struct Info: View {
                 }
             }
             Text(record.title).font(.system(size: 20, weight: .bold)).padding(.top, 14).textSelection(.enabled)
-            if record.type != .iteration && record.type != .note { Pin(status: record.status).padding(.top, 6) }
+            if record.type == .need {
+                Text("\(record["askedBy"]?.stringValue ?? "A session") is waiting on you").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accentText).padding(.top, 6)
+            } else if record.type != .iteration && record.type != .note { Pin(status: record.status).padding(.top, 6) }
             if let quote = record["quote"]?.stringValue {
                 Text("“\(quote)”").font(.system(size: 14)).padding(.top, 12).textSelection(.enabled)
                 Text(["You", shortDay(record["decidedOn"]?.stringValue)].compactMap { $0 }.joined(separator: " · ")).font(Theme.fact).foregroundStyle(.tertiary).padding(.top, 4)
             }
 
-            VStack(spacing: 0) {
+            if !facts(pictures).isEmpty { VStack(spacing: 0) {
                 let rows = facts(pictures)
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -70,7 +72,7 @@ private struct Info: View {
                     if i < rows.count - 1 { Divider() }
                 }
             }
-            .padding(.horizontal, 12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.top, 14)
+            .padding(.horizontal, 12).background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.top, 14) }
 
             // One row when the labels fit, else one per line; they're never cut off.
             ViewThatFits(in: .horizontal) {
@@ -107,10 +109,10 @@ private struct Info: View {
         if record.type == .art, let file = record["files"]?.arrayValue?.first?.objectValue {
             rows.append(("File", file["name"]?.stringValue ?? ""))
             if let w = file["width"]?.intValue, let h = file["height"]?.intValue { rows.append(("Size", "\(w) × \(h)")) }
-        } else if record.type != .note {
+        } else if record.type != .note && record.type != .need {
             rows.append(("Pictures", pictures.isEmpty ? "none named" : "\(pictures.count)"))
         }
-        if record.type != .iteration {
+        if record.type != .iteration && record.type != .need {
             let on = model.canvases(showing: record.id)
             rows.append(("On canvases", on.isEmpty ? "none yet" : on.joined(separator: " · ")))
         }
@@ -132,49 +134,29 @@ private struct ActivityList: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let words = model.words
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(model.activity, id: \.entry) { e in
                 HStack(alignment: .top, spacing: 10) {
                     Circle().fill(e.role == "owner" ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.tertiary)).frame(width: 7, height: 7).padding(.top, 5)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(sentence(e)).font(.system(size: 12.5)).lineLimit(3)
+                        Text(words.sentence(e)).font(.system(size: 12.5)).lineLimit(3)
+                        // The words a session quoted, so you can see whether you really said them.
+                        if e.role == "session", let said = e.ownerSaid {
+                            Text("Quoting you: “\(said)”").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(4).textSelection(.enabled)
+                        }
                         Text(when(e.at)).font(Theme.fact).foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 0)
+                    if model.undoable.contains(e.entry) {
+                        Button("Undo") { model.undoSessionChange(e.entry) }.controlSize(.small)
+                            .help("Take back this change by \(e.actor)")
                     }
                 }.padding(.vertical, 9)
                 Divider()
             }
             if model.activity.isEmpty { Text("No activity yet.").font(.system(size: 12.5)).foregroundStyle(.secondary) }
         }
-    }
-
-    private func sentence(_ e: ActivityEntry) -> String {
-        let who = e.role == "owner" ? "You" : e.actor
-        let title = e.after["title"]?.stringValue ?? ""
-        let did: String = switch e.action {
-        case "add decision": "added the decision"
-        case "add art": "added the picture"
-        case "add iteration": "added the round"
-        case "add note": "added the note"
-        case "new connection", "change connection", "remove connection": connection(e)
-        case "edit note": "changed the note"
-        case "restore note": "brought back the note"
-        case "archive": e.after["type"]?.stringValue == "note" ? "removed the note" : "put away"
-        case "new canvas": "made the canvas"
-        case "rename canvas": "renamed a canvas to"
-        case "remove canvas": "removed the canvas"
-        case "mark locked": "locked"
-        case "mark chosen": "marked as chosen"
-        case "found another copy": "found another copy of"
-        default: e.action
-        }
-        return "\(who) \(did) \(title)"
-    }
-
-    /// "connected A → B", read from the two ends of the line.
-    private func connection(_ e: ActivityEntry) -> String {
-        let name = { (key: String) in e.after[key]?.stringValue.flatMap { model.library.all[$0]?.title } ?? "something" }
-        let did = e.action == "new connection" ? "connected" : e.action == "change connection" ? "changed the line from" : "removed the line from"
-        return "\(did) \(name("from")) → \(name("to"))"
     }
 
     private func when(_ iso: String) -> String {

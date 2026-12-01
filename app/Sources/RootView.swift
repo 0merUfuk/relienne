@@ -39,14 +39,14 @@ struct LibraryWindow: View {
                 if model.kind == .canvas {
                     CanvasScreen()
                 } else if model.sidebar == .needsYou {
-                    ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle",
-                                           description: Text("Sessions will be able to add things here once the agent command is built."))
+                    NeedsList()
                 } else {
                     LibraryContent()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.wall)
+            .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, model.kind == .canvas ? 74 : 18) }
             .inspector(isPresented: $model.showInspector) { InspectorView().inspectorColumnWidth(min: 270, ideal: 300, max: 420) }
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
@@ -61,15 +61,19 @@ struct LibraryWindow: View {
             }
             .searchable(text: $model.search, placement: .toolbar, prompt: "Search")
         }
+        .sheet(item: $model.noteConflict) { NoteConflictSheet(conflict: $0) }
     }
 
-    private var title: String { model.kind == .canvas ? model.game : model.openRound ?? model.topic ?? model.game }
+    private var title: String {
+        model.kind == .canvas ? model.game : model.sidebar == .needsYou ? "Needs You" : model.openRound ?? model.topic ?? model.game
+    }
     private var subtitle: String {
         if model.kind == .canvas {
             guard let board = model.board else { return "No canvases yet" }
             let count = model.cardsInOrder.count
             return count == 0 ? "\(board.title) · empty" : "\(board.title) · \(count) on this canvas"
         }
+        if model.sidebar == .needsYou { return model.needs.isEmpty ? "Nothing waiting" : "\(model.needs.count) waiting" }
         if let id = model.openRound, let round = model.library.all[id] { return round.title }
         let decided = model.library.decided(topic: model.topic)
         return "\(decided.filter { $0.status == .locked }.count) locked · \(decided.filter { $0.status == .chosen }.count) chosen"

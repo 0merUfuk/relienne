@@ -86,9 +86,14 @@ public struct Library: Sendable {
     /// Topics that have anything, in a fixed order, with how many decisions each has.
     public func topics() -> [(name: String, decided: Int)] {
         let decidedCounts = Dictionary(grouping: decided(), by: { $0.topic ?? "Other" }).mapValues(\.count)
-        let present = Set(live.filter { $0.type != .note }.map { $0.topic ?? "Other" })
+        let present = Set(live.filter { $0.type != .note && $0.type != .need }.map { $0.topic ?? "Other" })
         let ordered = Self.topicOrder.filter(present.contains) + present.subtracting(Self.topicOrder).sorted()
         return ordered.map { ($0, decidedCounts[$0] ?? 0) }
+    }
+
+    /// What sessions are waiting on you for, oldest first: the longest wait is on top.
+    public func needs() -> [Record] {
+        live.filter { $0.type == .need }.sorted { ($0["created"]?.stringValue ?? "", $0.id) < ($1["created"]?.stringValue ?? "", $1.id) }
     }
 
     public func count(_ status: Status) -> Int { decided().filter { $0.status == status }.count }

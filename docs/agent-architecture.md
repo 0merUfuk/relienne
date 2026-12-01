@@ -29,11 +29,12 @@ Items exist once. **Library** is a query over items (by topic, by date). **Canva
 ```
 canvas find --topic tower --status locked --json      canvas get <id> --json
 canvas add art <file> --iter iter-101                 canvas update <id> --if-rev 3 ...
-canvas decide <id> --lock --owner-said "Yes, lock them" --page <url>
-canvas need "Slice review" --page <url>               canvas link <a> <b> --kind built-from
+canvas decide <id> --if-rev 3 --lock --owner-said "Yes, lock them" --page <url>
+canvas need "Slice review" --page <url>               canvas link <a> <b> --label "built from"
 canvas place <id> --board look [--x --y]              canvas apply changes.json --dry-run
 canvas schema        (prints the JSON Schema)         canvas check   (validates the whole workspace)
 ```
+Built 2026-12-01; `canvas help` is the full list. Stricter than first drawn: `decide` also names a revision, and `--choose` needs the owner's words too, because a session never decides. `--dry-run` applies the batch to a throwaway copy. A real batch is not all-or-nothing: it stops at the first problem and says how far it got.
 
 ## Evidence (`spikes/storage/`, raw output in `results.txt`)
 | Test | Result |
@@ -69,4 +70,6 @@ Found and fixed while testing: a change logged but never saved (force quit) appe
 Choices made in the core: records are never deleted (removing a card archives its placement, so revisions never restart); each change is logged **before** the file is replaced, so the old value can't be lost; a picture's contents can't change.
 
 ## Not yet proven
-Tested on one Mac's local disk. Force quits are covered; power loss is not (`fsync` doesn't force the drive's own cache). Syncing between two Macs and file watching are untested. Locks only protect tools that go through the core, and a program that edits files directly is detected by the health check, not prevented. Batch changes (`apply`) and the importer aren't built.
+Tested on one Mac's local disk. Force quits are covered; power loss is not (`fsync` doesn't force the drive's own cache). Syncing between two Macs is untested. Locks only protect tools that go through the core, and a program that edits files directly is detected by the health check, not prevented. 
+## Command and live updates (step 4, 2026-12-01)
+Eight `canvas` processes wrote to one board at once (80 adds and 80 edits of one record): none lost, health check clean. With the app open, 60 changes in 0.4 s all appeared. Idle, the watching app used no measurable CPU and wrote nothing.

@@ -114,8 +114,20 @@
           },
           "type" : "array"
         },
+        "askedBy" : {
+          "description" : "need items: the session that is waiting on the owner",
+          "type" : "string"
+        },
         "created" : {
           "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "date" : {
+          "description" : "the day a round was made, YYYY-MM-DD",
+          "type" : "string"
+        },
+        "decidedOn" : {
+          "description" : "the day the owner decided, YYYY-MM-DD, when imported from older notes",
           "type" : "string"
         },
         "decision" : {
@@ -152,6 +164,10 @@
         "rev" : {
           "description" : "goes up by one on every change",
           "type" : "integer"
+        },
+        "source" : {
+          "description" : "where an imported record was read from: file, line, text",
+          "type" : "object"
         },
         "status" : {
           "description" : "candidate, chosen, locked or superseded",

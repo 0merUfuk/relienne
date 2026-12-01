@@ -5,12 +5,17 @@ import PackageDescription
 let package = Package(
     name: "BoardCore",
     platforms: [.macOS(.v14)],
-    products: [.library(name: "BoardCore", targets: ["BoardCore"]), .library(name: "BoardImport", targets: ["BoardImport"])],
+    products: [.library(name: "BoardCore", targets: ["BoardCore"]), .library(name: "BoardImport", targets: ["BoardImport"]),
+               .executable(name: "canvas", targets: ["canvas"])],
     targets: [
         .target(name: "BoardCore"),
         .target(name: "BoardImport", dependencies: ["BoardCore"]),
+        // The command agents use. Its logic is a library so it can be tested without starting processes.
+        .target(name: "BoardCommands", dependencies: ["BoardCore"]),
+        .executableTarget(name: "canvas", dependencies: ["BoardCommands"]),
         .executableTarget(name: "board-stress", dependencies: ["BoardCore", "BoardImport"]),
         .testTarget(name: "BoardCoreTests", dependencies: ["BoardCore"]),
         .testTarget(name: "BoardImportTests", dependencies: ["BoardImport"]),
+        .testTarget(name: "BoardCommandsTests", dependencies: ["BoardCommands"]),
     ]
 )

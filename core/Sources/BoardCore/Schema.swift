@@ -37,6 +37,7 @@ public enum Schema {
             .init("date", .string, "the day a round was made, YYYY-MM-DD"),
             .init("decidedOn", .string, "the day the owner decided, YYYY-MM-DD, when imported from older notes"),
             .init("source", .object, "where an imported record was read from: file, line, text"),
+            .init("askedBy", .string, "need items: the session that is waiting on the owner"),
         ]
         case .link: common + [
             .init("from", .string, required: true, "item id"),

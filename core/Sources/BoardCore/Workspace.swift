@@ -5,6 +5,8 @@ public struct Settings: Sendable, Equatable {
     public var sourceRoots: [String]
     /// Whether sessions may lock (or change locked things) when they quote the owner's words.
     public var sessionsMayLock: Bool
+    /// Whether sessions may add "Needs You" items.
+    public var sessionsMayAsk: Bool = true
 }
 
 /// The only code that writes a board. The app, the command line and any future plug-in all go through it.
@@ -43,7 +45,14 @@ public final class Workspace: Sendable {
         else { throw CoreError.corrupt("manifest.json") }
         guard format <= Product.formatVersion else { throw CoreError.unsupportedFormat(format) }
         return Settings(game: game, sourceRoots: m["sourceRoots"]?.arrayValue?.compactMap(\.stringValue) ?? [],
-                        sessionsMayLock: m["sessionsMayLock"]?.boolValue ?? false)
+                        sessionsMayLock: m["sessionsMayLock"]?.boolValue ?? false, sessionsMayAsk: m["sessionsMayAsk"]?.boolValue ?? true)
+    }
+
+    public func setSessionsMayAsk(_ allowed: Bool, by actor: Actor) throws {
+        guard actor.role == .owner else { throw CoreError.notAllowed("only the owner can change what sessions may do") }
+        try Disk.locked(lockURL("manifest")) {
+            var s = try settings(); s.sessionsMayAsk = allowed; try writeManifest(s)
+        }
     }
 
     public func setSessionsMayLock(_ allowed: Bool, by actor: Actor) throws {
@@ -54,8 +63,10 @@ public final class Workspace: Sendable {
     }
 
     private func writeManifest(_ s: Settings) throws {
-        let m: Fields = ["format": .int(Product.formatVersion), "game": .string(s.game),
-                         "sourceRoots": .array(s.sourceRoots.map { .string($0) }), "sessionsMayLock": .bool(s.sessionsMayLock)]
+        // Fields this version doesn't know are kept, as in every other record.
+        var m = (try? JSONDecoder().decode(Fields.self, from: Data(contentsOf: url.appendingPathComponent("manifest.json")))) ?? [:]
+        m.merge(["format": .int(Product.formatVersion), "game": .string(s.game), "sourceRoots": .array(s.sourceRoots.map { .string($0) }),
+                 "sessionsMayLock": .bool(s.sessionsMayLock), "sessionsMayAsk": .bool(s.sessionsMayAsk)]) { $1 }
         try Disk.replace(url.appendingPathComponent("manifest.json"), with: JSONValue.encoder(pretty: true).encode(m))
     }
 
@@ -110,6 +121,9 @@ public final class Workspace: Sendable {
             // A different picture is a different thing. This also stops a locked decision's art being swapped underneath it.
             if let old, ref.kind == .item, !Self.fingerprints(old).isEmpty, Self.fingerprints(old) != Self.fingerprints(next) {
                 throw CoreError.notAllowed("the picture in \(ref.id) can't be replaced; add the new picture as its own item")
+            }
+            if old == nil, next.type == .need, actor.role == .session, !(try settings().sessionsMayAsk) {
+                throw CoreError.notAllowed("sessions may not add Needs You items; the owner has turned that off")
             }
             if ref.kind == .item { next = try applyDecisionRules(old: old, new: next, actor: actor, ownerSaid: said, at: now) }
 

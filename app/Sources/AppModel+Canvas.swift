@@ -7,6 +7,8 @@ struct NoteDraft: Equatable {
     let isNew: Bool
     var at: CGPoint
     var text: String
+    /// What the note said when you started, so a change made meanwhile is never overwritten.
+    var was = ""
 }
 
 /// The little box where a connection gets its words.
@@ -15,6 +17,7 @@ struct LinkBox: Equatable {
     let id: String?
     let from: String, to: String
     var label: String
+    var was: LinkState?
 }
 
 extension AppModel {
@@ -134,19 +137,23 @@ extension AppModel {
 
     /// Every change on a canvas goes through here, so Edit ▸ Undo and Redo cover all of them.
     /// A refused change stops the rest, and whatever did happen can still be undone.
-    func change(_ edits: [CanvasEdit], on board: String, name: String, undo: UndoManager?) {
-        guard let ws = workspace else { return }
+    @discardableResult
+    func change(_ edits: [CanvasEdit], on board: String, name: String, undo: UndoManager?, quietly: Bool = false) -> Bool {
+        guard let ws = workspace else { return false }
+        let wanted = edits.filter(\.changesSomething).count
         var done: [CanvasEdit] = []
         for edit in edits where edit.changesSomething {
-            guard attempt({ try ws.perform(edit, on: board, by: .owner) }) else { break }
+            if quietly { guard (try? ws.perform(edit, on: board, by: .owner)) != nil else { break } }
+            else { guard attempt({ try ws.perform(edit, on: board, by: .owner) }) else { break } }
             done.append(edit)
         }
         readAgain(done.compactMap { if case .note(let id, _, _) = $0 { id } else { nil } })
         loadCanvases()
         if let selection, library.all[selection]?.isArchived == true { deselect() }
-        guard !done.isEmpty else { return }
+        let all = done.count == wanted
+        guard !done.isEmpty else { return all }
         if done.contains(where: { if case .card = $0 { false } else { true } }) { refreshActivity() }
-        guard let undo else { return }
+        guard let undo else { return all }
         undo.registerUndo(withTarget: self) { model in
             MainActor.assumeIsolated {
                 model.saveNote(undo: nil); model.linkBox = nil
@@ -155,6 +162,7 @@ extension AppModel {
             }
         }
         undo.setActionName(name)
+        return all
     }
 
     // MARK: cards
@@ -247,7 +255,8 @@ extension AppModel {
     func editNote(_ id: String) {
         guard let state = cards[id], let record = library.all[id], record.type == .note else { return }
         select(id)
-        noteDraft = NoteDraft(id: id, isNew: false, at: CGPoint(x: state.x, y: state.y), text: record["text"]?.stringValue ?? record.title)
+        let text = record["text"]?.stringValue ?? record.title
+        noteDraft = NoteDraft(id: id, isNew: false, at: CGPoint(x: state.x, y: state.y), text: text, was: record["text"]?.stringValue ?? "")
     }
 
     /// Keeps what was typed. An empty new note is never created; emptying an old note leaves it as it was.
@@ -261,9 +270,18 @@ extension AppModel {
                     .card(draft.id, from: nil, to: CardState(x: draft.at.x.rounded(), y: draft.at.y.rounded(), width: CardState.defaultWidth))],
                    on: board, name: "New Note", undo: undo)
             select(draft.id)
-        } else if let old = library.all[draft.id] {
-            change([.note(draft.id, from: old["text"]?.stringValue ?? "", to: text)], on: board, name: "Edit Note", undo: undo)
+            return
         }
+        guard text != draft.was.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        // Read the note from disk: a session may have changed it a moment ago.
+        let onDisk = { () -> String? in
+            guard let record = try? self.workspace?.item(draft.id), !record.isArchived else { return nil }
+            return record["text"]?.stringValue ?? ""
+        }
+        if onDisk() == draft.was, change([.note(draft.id, from: draft.was, to: text)], on: board, name: "Edit Note", undo: undo, quietly: true) { return }
+        let theirs = onDisk()
+        if theirs != text { noteConflict = NoteConflict(id: draft.id, mine: text, theirs: theirs, who: lastSession(on: draft.id), at: draft.at) }
+        reload()
     }
 
     // MARK: frames
@@ -297,10 +315,11 @@ extension AppModel {
         change([.frame(id, from: from, to: resized(from, by: delta))], on: board, name: "Resize Frame", undo: undo)
     }
 
-    func renameFrame(_ id: String, to title: String, undo: UndoManager?) {
+    func renameFrame(_ id: String, to title: String, was: String, undo: UndoManager?) {
         renamingFrame = nil
         let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let board = boardID, let from = frames[id], !clean.isEmpty else { return }
+        guard let board = boardID, let from = frames[id], !clean.isEmpty, clean != was else { return }
+        guard from.title == was else { errorMessage = "Someone else renamed that frame to \"\(from.title)\" while you were typing. Nothing was overwritten."; return }
         var to = from; to.title = clean
         change([.frame(id, from: from, to: to)], on: board, name: "Rename Frame", undo: undo)
     }
@@ -322,7 +341,7 @@ extension AppModel {
     func editLink(_ id: String) {
         guard let link = links[id] else { return }
         deselect(); selectedLink = id
-        linkBox = LinkBox(id: id, from: link.from, to: link.to, label: link.label)
+        linkBox = LinkBox(id: id, from: link.from, to: link.to, label: link.label, was: link)
     }
 
     func saveLink(label: String? = nil, undo: UndoManager?) {
@@ -330,7 +349,8 @@ extension AppModel {
         linkBox = nil
         let words = (label ?? box.label).trimmingCharacters(in: .whitespacesAndNewlines)
         let to = LinkState(from: box.from, to: box.to, label: words)
-        if let id = box.id, let from = links[id] { change([.link(id, from: from, to: to)], on: board, name: "Change Connection", undo: undo) }
+        // `was` is what you saw when you opened the box; the core refuses if it has changed since.
+        if let id = box.id, let from = box.was { change([.link(id, from: from, to: to)], on: board, name: "Change Connection", undo: undo) }
         else if box.id == nil { change([.link(Self.newID("link"), from: nil, to: to)], on: board, name: "Connect", undo: undo) }
     }
 

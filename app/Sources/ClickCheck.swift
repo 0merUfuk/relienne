@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Developer check only: `--click-script <file> --board <test board>` makes the app send mouse and key events
 /// to its own window and print what changed after each one. It needs no access to the screen or the pointer.
-/// One step per line: `click x y`, `double x y`, `key space|left|right|escape`, `wait seconds`, `shot name`, `drag x1 y1 x2 y2 [shot-name]`, `shift-click`, `shift-drag`, `group`, `connect`, `tidy`, `note`, `view zoom x y`, `type words`, `undo`, `redo`, `dark`, `light`, and three that bypass the mouse:
+/// One step per line: `click x y`, `double x y`, `key space|left|right|escape`, `wait seconds`, `shot name`, `shot-conflict name`, `shot-settings name`, `drag x1 y1 x2 y2 [shot-name]`, `shift-click`, `shift-drag`, `group`, `connect`, `tidy`, `note`, `view zoom x y`, `state`, `settle mine|theirs|both`, `notice-undo`, `notice-show`, `needs`, `done`, `may-lock on|off`, `type words`, `undo`, `redo`, `dark`, `light`, and three that bypass the mouse:
 /// `row n` (sidebar), `topic name` (the "Add a Whole Topic" menu), `candidates` (the View menu switch), `search words`.
 /// Points are measured from the window's top left corner.
 @MainActor
@@ -37,8 +37,9 @@ enum ClickCheck {
             view.subviews.forEach(takeFirstClick)
         }
         if focused { print("standing in for a focused window") }
-        func picture(_ name: String) {
-            if let view = window.contentView?.superview, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+        func picture(_ name: String) { draw(window.contentView?.superview, name) }
+        func draw(_ view: NSView?, _ name: String) {
+            if let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: script.deletingLastPathComponent().appendingPathComponent("\(name).png"))
             }
@@ -75,6 +76,19 @@ enum ClickCheck {
                 if let tick = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(tick, atStart: false) }
             case "shot": picture(w[1]); continue
+            case "shot-settings", "shot-conflict":
+                // The Settings pane and the two-edits box, drawn on their own: a sheet can't be photographed in place.
+                let content: AnyView
+                if op == "shot-settings" { content = AnyView(AgentSettings().environment(model)) }
+                else if let conflict = model.noteConflict { content = AnyView(NoteConflictSheet(conflict: conflict).environment(model).background(Theme.card)) }
+                else { print("no conflict to draw"); continue }
+                let host = NSHostingView(rootView: content)
+                host.frame = NSRect(origin: .zero, size: op == "shot-settings" ? NSSize(width: 620, height: 450) : host.fittingSize)
+                let holder = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+                holder.contentView = host; holder.appearance = NSApp.appearance
+                try? await Task.sleep(for: .seconds(1))
+                draw(host, w[1])
+                continue
             case "row":
                 // Selects a sidebar row through the list control itself (not a mouse click).
                 func table(in view: NSView) -> NSTableView? { (view as? NSTableView) ?? view.subviews.lazy.compactMap { table(in: $0) }.first }
@@ -104,6 +118,20 @@ enum ClickCheck {
                 if let field = window.firstResponder as? NSTextView { field.insertText(w.dropFirst().joined(separator: " "), replacementRange: field.selectedRange()) }
                 else { print("nothing is being typed into") }
             case "view": model.setCanvasView(CanvasView(zoom: Double(w[1]) ?? 1, offset: CGSize(width: Double(w[2]) ?? 0, height: Double(w[3]) ?? 0)))
+            case "state": break
+            // Taking turns with a script that changes the board from outside: `signal x` writes x.ready,
+            // `await x` waits for x.done and gives the app a moment to notice the change.
+            case "signal": try? Data().write(to: script.deletingLastPathComponent().appendingPathComponent("\(w[1]).ready")); continue
+            case "await":
+                let marker = script.deletingLastPathComponent().appendingPathComponent("\(w[1]).done")
+                for _ in 0..<1200 where !FileManager.default.fileExists(atPath: marker.path) { try? await Task.sleep(for: .milliseconds(100)) }
+                try? await Task.sleep(for: .seconds(2))
+            case "settle": if let c = model.noteConflict { model.settle(c, w[1] == "mine" ? .mine : w[1] == "both" ? .both : .theirs, undo: window.undoManager) } else { print("no conflict to settle") }
+            case "notice-undo": if let entry = model.notice?.undo { model.undoSessionChange(entry) } else { print("nothing to undo in the notice") }
+            case "notice-show": model.showNotice()
+            case "needs": model.kind = .library; model.sidebar = .needsYou
+            case "done": if let need = model.needs.first { model.resolve(need, undo: window.undoManager) } else { print("nothing to mark done") }
+            case "may-lock": model.setSessionsMayLock(w[1] == "on")
             case "group": model.groupInFrame(undo: window.undoManager)
             case "connect": model.connectSelected()
             case "tidy": model.tidySelected(undo: window.undoManager)
@@ -123,10 +151,21 @@ enum ClickCheck {
             print("\(line)  →  \(history) \(state(model))")
             if model.quickLook != nil { model.quickLook = nil; try? await Task.sleep(for: .milliseconds(300)) }
         }
-        NSApp.terminate(nil)
+        fflush(stdout)
+        exit(0)         // an open sheet would stop a polite quit
     }
 
     private static func state(_ m: AppModel) -> String {
+        var sessions: [String] = []
+        if !m.needs.isEmpty { sessions.append("needs=\(m.needs.map(\.title).joined(separator: " + "))") }
+        if let n = m.notice { sessions.append("notice=\"\(n.title) — \(n.detail)\"\(n.undo != nil ? " [Undo]" : "")") }
+        if let c = m.noteConflict { sessions.append("CONFLICT mine=\"\(c.mine)\" theirs=\"\(c.theirs ?? "(removed)")\" by \(c.who)") }
+        if !m.fresh.isEmpty { sessions.append("new=\(m.fresh.count)") }
+        if !m.undoable.isEmpty { sessions.append("undoable=\(m.undoable.count)") }
+        return sessions.map { "{\($0)} " }.joined() + screen(m)
+    }
+
+    private static func screen(_ m: AppModel) -> String {
         let what = m.selected.map { "\($0.id) “\($0.title.prefix(40))”" } ?? "nothing"
         let quick = m.quickLook.map { "OPEN \($0.lastPathComponent) of \(m.quickLookItems.count)" } ?? "closed"
         if m.kind == .canvas {

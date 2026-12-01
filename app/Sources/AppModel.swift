@@ -31,6 +31,7 @@ final class AppModel {
     /// The thing the inspector shows, shared by Library and Canvas. Choosing something outside a group of cards ends the group.
     var selection: String? {
         didSet {
+            if let selection { fresh.remove(selection) }
             if let selection, !marked.contains(selection) { marked = [] }
             if selection != nil { selectedFrame = nil; selectedLink = nil }
         }
@@ -66,6 +67,19 @@ final class AppModel {
     var renamingFrame: String?
     var noteDraft: NoteDraft?
     var linkBox: LinkBox?
+    var noteConflict: NoteConflict?
+
+    // Sessions. See AppModel+Sessions.swift.
+    var notice: Notice?
+    /// Things sessions added or decided since you opened the app, until you've looked at them.
+    var fresh: Set<String> = []
+    /// Session changes that can still be taken back.
+    var undoable: Set<String> = []
+    var permissionsVersion = 0
+    @ObservationIgnored var seenEntries: Set<String>?
+    @ObservationIgnored var noticeBatch: [ActivityEntry] = []
+    @ObservationIgnored private var watcher: BoardWatcher?
+    @ObservationIgnored private var readNumber = 0
     /// The canvas window's Undo history, so menu commands can be undone like everything else.
     @ObservationIgnored weak var canvasUndo: UndoManager?
 
@@ -87,25 +101,41 @@ final class AppModel {
             let ws = try Workspace.open(at: board)
             workspace = ws; game = try ws.settings().game; stage = .ready
             if options.board == nil { UserDefaults.standard.set(board.path, forKey: "board") }
+            seenEntries = nil; fresh = []; notice = nil
+            watcher?.stop()
+            watcher = BoardWatcher(board) { [weak self] in self?.reload() }
             reload()
         } catch { errorMessage = "\(error)"; stage = .welcome }
     }
 
-    /// Reads the board again. Used on start, with ⌘R and whenever the app comes to the front.
+    /// Reads the board again: when it opens, whenever its files change, with ⌘R and when the app comes to the front.
     func reload() {
         guard let ws = workspace, case .ready = stage else { return }
+        readNumber += 1
+        let mine = readNumber
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>)? in
+            let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>, Set<String>)? in
                 guard let items = try? ws.find(Query(includeArchived: true)) else { return nil }
                 let moved = Set(items.filter { $0.type == .art && !ws.originalLooksPresent($0) }.map(\.id))
-                return (Library(items), Array(((try? ws.activity()) ?? []).filter { !$0.path.contains("/place/") && !$0.path.contains("/frames/") }.suffix(300).reversed()), moved)
+                // Your own card and frame moves would bury everything else; a session's are worth seeing.
+                let log = ((try? ws.activity()) ?? []).filter { $0.role == "session" || !($0.path.contains("/place/") || $0.path.contains("/frames/")) }
+                let recent = Array(log.suffix(300).reversed())
+                let undoable = Set(recent.filter { e in e.role == "session" && Ref(path: e.path).flatMap { try? ws.read($0) }?.rev == e.toRev }.map(\.entry))
+                return (Library(items), recent, moved, undoable)
             }.value
+            // A newer read, or a change of your own, has overtaken this one.
+            guard mine == readNumber else { return }
             guard let result else { errorMessage = "The board couldn't be read."; return }
             let first = library.all.isEmpty
-            (library, activity, moved) = result
+            (library, activity, moved, undoable) = result
             loadCanvases()
             // Pick something on the first read; later, keep "nothing selected" if that's what it was.
-            if (first && selection == nil) || selection.map({ library.all[$0] == nil }) == true { selection = library.decided().first?.id }
+            if (first && selection == nil) || selection.map({ library.all[$0] == nil || library.all[$0]?.isArchived == true }) == true {
+                selection = first ? library.decided().first?.id : nil
+            }
+            // A note you're writing was taken away: settle it now, while your words are still here.
+            if let draft = noteDraft, !draft.isNew, cards[draft.id] == nil || library.all[draft.id]?.isArchived != false { saveNote(undo: canvasUndo) }
+            noticeSessionChanges()
         }
     }
 
@@ -114,6 +144,7 @@ final class AppModel {
     /// Reads a few things again, so a change shows at once without reading the whole board.
     func readAgain(_ ids: [String]) {
         guard let ws = workspace, !ids.isEmpty else { return }
+        readNumber += 1
         var all = library.all
         for id in ids { all[id] = try? ws.item(id) }
         library = Library(Array(all.values))

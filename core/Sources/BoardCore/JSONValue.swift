@@ -43,7 +43,7 @@ public enum JSONValue: Codable, Sendable, Equatable, ExpressibleByStringLiteral,
     public var arrayValue: [JSONValue]? { if case .array(let v) = self { v } else { nil } }
     public var objectValue: [String: JSONValue]? { if case .object(let v) = self { v } else { nil } }
 
-    static func encoder(pretty: Bool) -> JSONEncoder {
+    public static func encoder(pretty: Bool) -> JSONEncoder {
         let e = JSONEncoder()
         e.outputFormatting = pretty ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
         return e

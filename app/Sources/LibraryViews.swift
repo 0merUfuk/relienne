@@ -59,6 +59,9 @@ struct TopicView: View {
              candidates: model.showCandidates ? model.library.candidates(topic: name, search: model.search) : [])
         }.filter { !$0.decided.isEmpty || !$0.candidates.isEmpty }
 
+        // What sessions are waiting on sits above everything; with nothing waiting there is nothing here.
+        if model.topic == nil && model.search.isEmpty && !model.needs.isEmpty { NeedsBanner() }
+
         if sections.isEmpty {
             ContentUnavailableView {
                 Label(model.search.isEmpty ? "Nothing decided here yet" : "No matches", systemImage: model.search.isEmpty ? "square.dashed" : "magnifyingglass")
@@ -119,6 +122,12 @@ struct Card: View {
                 if pictures.contains(where: { model.moved.contains($0.id) }) {
                     ZStack { Color.black.opacity(0.45)
                         Label("Original moved · saved preview", systemImage: "exclamationmark.triangle").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white) }
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if model.fresh.contains(record.id) {
+                    Text("New").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.accent, in: Capsule()).padding(8)
                 }
             }
             .overlay(alignment: .bottomTrailing) {

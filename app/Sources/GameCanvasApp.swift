@@ -52,5 +52,7 @@ struct GameCanvasApp: App {
             }
             CommandGroup(replacing: .newItem) {}
         }
+
+        SwiftUI.Settings { AgentSettings().environment(model) }
     }
 }
