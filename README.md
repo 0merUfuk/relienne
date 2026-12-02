@@ -12,6 +12,7 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 | 3a | Canvas: see and arrange cards (several canvases, tray, drag, pan, zoom, remove, undo) | built, waiting for review |
 | 3b | Canvas: frames, notes, labelled connections, selecting several, right-click group actions | built, waiting for review |
 | 4 | `canvas` command for agents, live updates, Needs You, session notices with Undo, two-edits-at-once choice, agent permissions | built, waiting for review. The command is installed at `~/.local/bin/canvas` (2026-12-01). **No game session has been told about it yet** |
+| 5 | Add pictures from inside the app (drop, ⇧⌘A, toolbar +), change status (Candidate / Chosen), Lock with confirmation and a reason, Replace With Another, Archive, all with Undo | built, waiting for review. Checked on copies of the board only; real Finder drag-and-drop and the menus have not been tried by hand |
 
 ## Run the app
 
@@ -40,6 +41,13 @@ Drag a thing up from the tray (or double-click it) to put it on the open canvas.
 - **Several cards:** Shift- or ⌘-click, or Shift-drag a box. They move and are removed together. ⌃⌘T tidies them.
 - **Frames:** ⌘G puts the selection in a named frame. Drag the name to move the frame with the cards inside it, drag the corner to resize, double-click the name to rename. ⌫ removes the frame and keeps the cards. Zoomed out below 80%, double-clicking inside a frame zooms to it.
 - **Connections:** drag from a dot on a card to another card, or select two and press ⌘L. Type words or pick common ones; they're optional. Click a line's words (or its dot) to change or remove it. A line shows on every canvas that has both of its ends.
+
+## Changing things yourself
+
+- **Add pictures:** drop files or a folder on the window, press ⇧⌘A, or use the + button. They arrive as candidates; the originals stay where they are. Pictures already on the board are reported, not added twice.
+- **Status:** the status button in the inspector (or right-click a card) sets Candidate or Chosen, or locks. **Lock…** (⇧⌘L) asks first, shows the picture and takes an optional reason; a protected copy is kept. Unlocking asks again.
+- **Replace With Another…** marks the old one superseded and links the new one to it. **Archive** puts a card away; nothing is deleted.
+- Every one of these has Undo (⌘Z). An archive can also be undone later from the activity list.
 
 ## For agent sessions
 

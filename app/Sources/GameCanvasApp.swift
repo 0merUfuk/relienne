@@ -50,7 +50,12 @@ struct GameCanvasApp: App {
                 Divider()
                 Button("Remove from Canvas") { model.removeSelected(undo: model.canvasUndo) }.disabled(model.kind != .canvas || (model.selectedCards.isEmpty && model.selectedFrame == nil && model.selectedLink == nil))
             }
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) {
+                Button("Add Pictures…") { model.chooseAndAddPictures(undo: model.canvasUndo) }.keyboardShortcut("a", modifiers: [.shift, .command]).disabled(model.workspace == nil)
+                Divider()
+                Button("Lock…") { if let record = model.selected { model.requestLock(record) } }.keyboardShortcut("l", modifiers: [.shift, .command])
+                    .disabled(!(model.selected.map { ($0.type == .art || $0.type == .decision) && $0.status != .locked } ?? false))
+            }
         }
 
         SwiftUI.Settings { AgentSettings().environment(model) }

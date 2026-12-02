@@ -69,6 +69,13 @@ final class AppModel {
     var linkBox: LinkBox?
     var noteConflict: NoteConflict?
 
+    // Your own changes to pictures and decisions. See AppModel+Owner.swift.
+    var lockRequest: Record?
+    var unlockRequest: UnlockRequest?
+    var replaceRequest: Record?
+    /// How many files are being dragged over the window; zero when none are.
+    var dropCount = 0
+
     // Sessions. See AppModel+Sessions.swift.
     var notice: Notice?
     /// Things sessions added or decided since you opened the app, until you've looked at them.
@@ -120,7 +127,7 @@ final class AppModel {
                 // Your own card and frame moves would bury everything else; a session's are worth seeing.
                 let log = ((try? ws.activity()) ?? []).filter { $0.role == "session" || !($0.path.contains("/place/") || $0.path.contains("/frames/")) }
                 let recent = Array(log.suffix(300).reversed())
-                let undoable = Set(recent.filter { e in e.role == "session" && Ref(path: e.path).flatMap { try? ws.read($0) }?.rev == e.toRev }.map(\.entry))
+                let undoable = Set(recent.filter { e in (e.role == "session" || e.action == "archive") && Ref(path: e.path).flatMap { try? ws.read($0) }?.rev == e.toRev }.map(\.entry))
                 return (Library(items), recent, moved, undoable)
             }.value
             // A newer read, or a change of your own, has overtaken this one.
@@ -153,7 +160,12 @@ final class AppModel {
     /// Runs a save and shows why if it was refused.
     @discardableResult
     func attempt(_ work: () throws -> Void) -> Bool {
-        do { try work(); return true } catch { errorMessage = "\(error)"; return false }
+        do { try work(); return true } catch {
+            // Said the way you'd say it, not the way the board reports it.
+            if case CoreError.stale = error { errorMessage = "Someone else changed this just a moment ago. It's up to date now; try again." }
+            else { errorMessage = "\(error)" }
+            return false
+        }
     }
 
     // MARK: first run and import

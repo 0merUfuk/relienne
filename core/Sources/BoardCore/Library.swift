@@ -48,9 +48,9 @@ public struct Library: Sendable {
         }
     }
 
-    /// Pictures nobody has chosen.
+    /// Pictures nobody has chosen, and decisions that were taken back to candidates.
     public func candidates(topic: String? = nil, search: String = "") -> [Record] {
-        live.filter { $0.type == .art && $0.status == .candidate && matches($0, topic: topic, search: search) }
+        live.filter { ($0.type == .art || $0.type == .decision) && $0.status == .candidate && matches($0, topic: topic, search: search) }
             .sorted { number($0) != number($1) ? number($0) > number($1) : $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 

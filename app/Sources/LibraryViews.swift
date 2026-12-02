@@ -163,6 +163,10 @@ struct Card: View {
             Button("Quick Look") { model.selection = record.id; model.toggleQuickLook() }
             Button("Show in Finder") { model.selection = record.id; model.revealSelection() }
             if AppModel.webLink(record) != nil { Button("Open Decision Page") { model.selection = record.id; model.openPage() } }
+            if record.type == .art || record.type == .decision {
+                Divider()
+                StatusItems(record: record)
+            }
         }
         .help(record.title)
         .accessibilityElement(children: .ignore)

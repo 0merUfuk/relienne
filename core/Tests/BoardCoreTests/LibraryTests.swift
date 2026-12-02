@@ -45,6 +45,13 @@ import Testing
         #expect(lib.selection(keeping: "d", among: ["art-a", "art-b", "art-c"]) == "art-b")
         #expect(lib.selection(keeping: "d", among: ["art-a"]) == "art-a")
     }
+    @Test func aDecisionTakenBackToCandidateStaysFindable() {
+        let lib = Library([record("d", "decision", status: "candidate", topic: "Tower"), record("art-a", "art", status: "candidate", topic: "Tower"),
+                           record("n", "note"), record("e", "decision", status: "chosen")])
+        #expect(Set(lib.candidates().map(\.id)) == ["d", "art-a"])
+        #expect(lib.candidates(topic: "Tower").count == 2)
+        #expect(lib.decided().map(\.id) == ["e"])
+    }
     @Test func theSelectionFollowsYouBetweenViews() {
         let lib = Library([record("art-a", "art", status: "locked", extra: ["iteration": "iter-05"]), record("d", "decision", status: "locked", extra: ["art": ["art-a"]]),
                            record("e", "decision", status: "chosen"), record("iter-05", "iteration", extra: ["iteration": "iter-05", "art": ["art-a"]])])

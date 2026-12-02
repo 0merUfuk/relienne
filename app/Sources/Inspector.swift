@@ -55,7 +55,7 @@ private struct Info: View {
             Text(record.title).font(.system(size: 20, weight: .bold)).padding(.top, 14).textSelection(.enabled)
             if record.type == .need {
                 Text("\(record["askedBy"]?.stringValue ?? "A session") is waiting on you").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accentText).padding(.top, 6)
-            } else if record.type != .iteration && record.type != .note { Pin(status: record.status).padding(.top, 6) }
+            } else if record.type == .art || record.type == .decision { StatusMenu(record: record).padding(.top, 6) }
             if let quote = record["quote"]?.stringValue {
                 Text("“\(quote)”").font(.system(size: 14)).padding(.top, 12).textSelection(.enabled)
                 Text(["You", shortDay(record["decidedOn"]?.stringValue)].compactMap { $0 }.joined(separator: " · ")).font(Theme.fact).foregroundStyle(.tertiary).padding(.top, 4)

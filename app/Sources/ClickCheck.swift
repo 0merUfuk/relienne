@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Developer check only: `--click-script <file> --board <test board>` makes the app send mouse and key events
 /// to its own window and print what changed after each one. It needs no access to the screen or the pointer.
-/// One step per line: `click x y`, `double x y`, `key space|left|right|escape`, `wait seconds`, `shot name`, `shot-conflict name`, `shot-settings name`, `drag x1 y1 x2 y2 [shot-name]`, `shift-click`, `shift-drag`, `group`, `connect`, `tidy`, `note`, `view zoom x y`, `state`, `settle mine|theirs|both`, `notice-undo`, `notice-show`, `needs`, `done`, `may-lock on|off`, `type words`, `undo`, `redo`, `dark`, `light`, and three that bypass the mouse:
+/// One step per line: `click x y`, `double x y`, `key space|left|right|escape`, `wait seconds`, `shot name`, `shot-conflict name`, `shot-settings name`, `drag x1 y1 x2 y2 [shot-name]`, `shift-click`, `shift-drag`, `group`, `connect`, `tidy`, `note`, `view zoom x y`, `state`, `add-pictures folder`, `select title`, `status chosen|candidate|locked [why]`, `unlock-yes`, `archive-selected`, `replace-with title`, `drop-count n`, `shot-lock name`, `settle mine|theirs|both`, `notice-undo`, `notice-show`, `needs`, `done`, `may-lock on|off`, `type words`, `undo`, `redo`, `dark`, `light`, and three that bypass the mouse:
 /// `row n` (sidebar), `topic name` (the "Add a Whole Topic" menu), `candidates` (the View menu switch), `search words`.
 /// Points are measured from the window's top left corner.
 @MainActor
@@ -22,6 +22,7 @@ enum ClickCheck {
         try? await Task.sleep(for: .seconds(2))
         guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 600 }) else { print("no window"); NSApp.terminate(nil); return }
         window.setContentSize(NSSize(width: 1440, height: 885))
+        model.canvasUndo = window.undoManager
         try? await Task.sleep(for: .seconds(1))
         print("window \(Int(window.frame.width))x\(Int(window.frame.height)) active=\(NSApp.isActive) key=\(window.isKeyWindow)")
         print("start  \(state(model))")
@@ -119,6 +120,31 @@ enum ClickCheck {
                 else { print("nothing is being typed into") }
             case "view": model.setCanvasView(CanvasView(zoom: Double(w[1]) ?? 1, offset: CGSize(width: Double(w[2]) ?? 0, height: Double(w[3]) ?? 0)))
             case "state": break
+            case "add-pictures":
+                let folder = URL(fileURLWithPath: w[1])
+                let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).sorted { $0.path < $1.path }
+                model.addPictures(files, undo: window.undoManager)
+                try? await Task.sleep(for: .seconds(3))
+            case "select":
+                let wanted = w.dropFirst().joined(separator: " ")
+                if let r = model.library.all.values.sorted(by: { $0.id < $1.id }).first(where: { $0.title.hasPrefix(wanted) && !$0.isArchived }) { model.selection = r.id } else { print("nothing called \(wanted)") }
+            case "status":
+                guard let record = model.selected else { print("nothing selected"); continue }
+                let status = Status(rawValue: w[1]) ?? .chosen
+                if status == .locked { model.requestLock(record); if w.count > 2 { model.lockRequest = nil; model.setStatus(record, .locked, why: w.dropFirst(2).joined(separator: " ")) } }
+                else { model.chooseStatus(record, status) }
+            case "unlock-yes": if let r = model.unlockRequest { model.confirmUnlock(r) } else { print("no unlock question") }
+            case "archive-selected": if let r = model.selected { model.archive(r) }
+            case "replace-with":
+                if let old = model.selected, let new = model.library.all.values.first(where: { $0.id != old.id && $0.title.hasPrefix(w.dropFirst().joined(separator: " ")) }) { model.replace(old, with: new) } else { print("nothing to replace with") }
+            case "drop-count": model.dropCount = Int(w[1]) ?? 0
+            case "shot-lock":
+                guard let record = model.selected else { print("nothing selected"); continue }
+                let host = NSHostingView(rootView: LockSheet(record: record).environment(model).background(Theme.card))
+                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                let holder = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+                holder.contentView = host; holder.appearance = NSApp.appearance
+                try? await Task.sleep(for: .seconds(1)); draw(host, w[1]); continue
             // Taking turns with a script that changes the board from outside: `signal x` writes x.ready,
             // `await x` waits for x.done and gives the app a moment to notice the change.
             case "signal": try? Data().write(to: script.deletingLastPathComponent().appendingPathComponent("\(w[1]).ready")); continue
@@ -146,6 +172,9 @@ enum ClickCheck {
             case "wait": try? await Task.sleep(for: .seconds(Double(w[1]) ?? 1)); continue
             default: print("unknown step \(line)"); continue
             }
+            // Let the app's event loop finish this step, which is what closes an Undo step.
+            if let tick = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(tick, atStart: false) }
             try? await Task.sleep(for: .milliseconds(700))
             let history = window.undoManager.map { "undo=\"\($0.undoActionName)\" open-groups=\($0.groupingLevel)" } ?? ""
             print("\(line)  →  \(history) \(state(model))")
@@ -162,6 +191,8 @@ enum ClickCheck {
         if let c = m.noteConflict { sessions.append("CONFLICT mine=\"\(c.mine)\" theirs=\"\(c.theirs ?? "(removed)")\" by \(c.who)") }
         if !m.fresh.isEmpty { sessions.append("new=\(m.fresh.count)") }
         if !m.undoable.isEmpty { sessions.append("undoable=\(m.undoable.count)") }
+        if let r = m.selected, r.type == .art || r.type == .decision { sessions.append("\(r.title.prefix(18)): \(r.status?.rawValue ?? "no status")\(r.isArchived ? " ARCHIVED" : "")\(r["quote"]?.stringValue.map { " “\($0)”" } ?? "")\(r["decidedOn"]?.stringValue.map { " on \($0)" } ?? "")") }
+        if m.showCandidates { sessions.append("candidates shown") }
         return sessions.map { "{\($0)} " }.joined() + screen(m)
     }
 

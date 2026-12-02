@@ -29,6 +29,7 @@ struct RootView: View {
 
 struct LibraryWindow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var undo
 
     var body: some View {
         @Bindable var model = model
@@ -46,6 +47,8 @@ struct LibraryWindow: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.wall)
+            .overlay { DropCover() }
+            .onDrop(of: [.fileURL], delegate: PictureDrop(model: model, undo: model.canvasUndo))
             .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, model.kind == .canvas ? 74 : 18) }
             .inspector(isPresented: $model.showInspector) { InspectorView().inspectorColumnWidth(min: 270, ideal: 300, max: 420) }
             .navigationTitle(title)
@@ -56,12 +59,24 @@ struct LibraryWindow: View {
                         .pickerStyle(.segmented).fixedSize()
                 }
                 ToolbarItem(placement: .primaryAction) {
+                    Button { model.chooseAndAddPictures(undo: model.canvasUndo) } label: { Label("Add Pictures", systemImage: "plus") }
+                        .help("Add pictures (⇧⌘A), or drop them on the window")
+                }
+                ToolbarItem(placement: .primaryAction) {
                     Button { model.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }.help("Show or hide the inspector (⌥⌘I)")
                 }
             }
             .searchable(text: $model.search, placement: .toolbar, prompt: "Search")
         }
+        // One Undo history for the whole window, so Edit ▸ Undo covers Library as well as Canvas.
+        .onChange(of: undo, initial: true) { _, history in model.canvasUndo = history }
         .sheet(item: $model.noteConflict) { NoteConflictSheet(conflict: $0) }
+        .sheet(item: $model.lockRequest) { LockSheet(record: $0) }
+        .sheet(item: $model.replaceRequest) { ReplaceSheet(record: $0) }
+        .alert(model.unlockRequest.map { "Unlock “\($0.record.title)”?" } ?? "", isPresented: Binding(get: { model.unlockRequest != nil }, set: { if !$0 { model.unlockRequest = nil } }), presenting: model.unlockRequest) { request in
+            Button("Unlock") { model.confirmUnlock(request) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Sessions will no longer treat it as final. The history stays, and you can lock it again.") }
     }
 
     private var title: String {
