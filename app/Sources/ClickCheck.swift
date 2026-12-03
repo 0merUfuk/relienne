@@ -156,6 +156,12 @@ enum ClickCheck {
             case "notice-undo": if let entry = model.notice?.undo { model.undoSessionChange(entry) } else { print("nothing to undo in the notice") }
             case "notice-show": model.showNotice()
             case "needs": model.kind = .library; model.sidebar = .needsYou
+            case "canvas": model.kind = .canvas
+            case "mark":
+                // several cards on the open canvas at once, by the start of their titles, separated by |
+                let wanted = w.dropFirst().joined(separator: " ").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+                let ids = model.library.all.values.filter { r in model.cards[r.id] != nil && wanted.contains { r.title.hasPrefix($0) } }.map(\.id)
+                model.marked = ids.sorted(); model.selection = ids.sorted().first
             case "done": if let need = model.needs.first { model.resolve(need, undo: window.undoManager) } else { print("nothing to mark done") }
             case "may-lock": model.setSessionsMayLock(w[1] == "on")
             case "group": model.groupInFrame(undo: window.undoManager)
