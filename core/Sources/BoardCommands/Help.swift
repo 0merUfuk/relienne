@@ -18,6 +18,7 @@ enum Help {
                   [--text words] [--iter iter-NN] [--limit n] [--archived]
       canvas get <id>            one thing, its file, canvases and connections
       canvas boards              the canvases
+      canvas graph [--around id]  the board as a web: counts, or everything one line away from a thing
       canvas activity [--limit n]
       canvas check               validates the whole board
       canvas schema              the JSON Schema of every record

@@ -74,4 +74,36 @@ extension Context {
         if a.has("json") { return CommandResult(output: Command.json(["problems": .array(problems.map { .string($0.description) })]), code: failed ? 1 : 0) }
         return CommandResult(output: problems.isEmpty ? "the board is healthy" : problems.map(\.description).joined(separator: "\n"), code: failed ? 1 : 0)
     }
+
+    func graph(_ a: Arguments) throws -> CommandResult {
+        try a.allow(["around"], words: 0...0, "graph [--around id]")
+        let g = try workspace(a).graph()
+        if let id = a["around"] {
+            guard let node = g.node(id) else { throw CoreError.notFound(id) }
+            let near = g.neighbours(of: id)
+            if a.has("json") {
+                return CommandResult(output: Command.json(["node": .string(node.id), "neighbours": .array(near.map { n in
+                    .object(["id": .string(n.node.id), "kind": .string(n.node.kind.rawValue), "title": .string(n.node.title), "line": .string(n.edge.kind.rawValue), "label": .string(n.edge.label)])
+                })]))
+            }
+            var lines = ["\(node.kind.rawValue)  \(node.id)  \(node.title.replacingOccurrences(of: "\n", with: " "))"]
+            for n in near.sorted(by: { ($0.edge.kind.rawValue, $0.node.id) < ($1.edge.kind.rawValue, $1.node.id) }) {
+                lines.append("  \(n.edge.kind.rawValue)\(n.edge.label.isEmpty ? "" : " “\(n.edge.label)”")  \(n.node.kind.rawValue)  \(n.node.id)  \(n.node.title.replacingOccurrences(of: "\n", with: " "))")
+            }
+            return CommandResult(output: lines.joined(separator: "\n"))
+        }
+        if a.has("json") {
+            return CommandResult(output: Command.json([
+                "nodes": .array(g.nodes.map { n in .object(["id": .string(n.id), "kind": .string(n.kind.rawValue), "title": .string(n.title)]) }),
+                "edges": .array(g.edges.map { e in .object(["from": .string(e.from), "to": .string(e.to), "kind": .string(e.kind.rawValue), "label": .string(e.label)]) })]))
+        }
+        let s = g.summary
+        let line = { (k: BoardGraph.EdgeKind) in s.edges[k] ?? 0 }
+        return CommandResult(output: """
+            dots:   \(s.pictures) pictures, \(s.rounds) rounds, \(s.decisions) decisions, \(s.topics) topics, \(s.notes) notes (only those on a line)
+            lines:  \(line(.madeIn)) made in a round, \(line(.nextRound)) next round, \(line(.topic)) under a topic (all worked out)
+                    \(line(.decided)) decision to picture, \(line(.replaces)) replaced by, \(line(.drawn)) drawn with words (all recorded)
+            decisions with pictures: \(s.decisionsWithPictures) of \(s.decisions); \(s.picturesInDecisions) pictures belong to a decision
+            """)
+    }
 }
