@@ -14,6 +14,7 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 | 4 | `canvas` command for agents, live updates, Needs You, session notices with Undo, two-edits-at-once choice, agent permissions | built, waiting for review. The command is installed at `~/.local/bin/canvas` (2026-12-01). **No game session has been told about it yet** |
 | 5 | Add pictures from inside the app (drop, ⇧⌘A, toolbar +), change status (Candidate / Chosen), Lock with confirmation and a reason, Replace With Another, Archive, all with Undo | built, waiting for review. Checked on copies of the board only; real Finder drag-and-drop and the menus have not been tried by hand |
 | G1 | Graph Canvas, step 1 of 7: the board worked out as a web (pictures, rounds, decisions, topics and the lines between them), read only. `canvas graph` prints it. No screen yet; the clickable preview was approved 2026-12-06 | built, waiting for review |
+| G2 | Graph Canvas, step 2 of 7: the Overview in the app. Canvas tab → Graph shows the whole board as a constellation (topics, decisions, rounds, pictures). Pan, zoom, hover to light up neighbours, click to select (shared with the inspector), click a topic to filter, search dims the rest. Your card canvases moved under "My Layouts" (nothing deleted). Test copy only: not yet in the app you use | built, waiting for review |
 
 ## Run the app
 

@@ -81,3 +81,62 @@ import Testing
         #expect(g.node(two.id)?.status == .superseded)
     }
 }
+
+@Suite struct BoardWebLayout {
+    func board(rounds: Int, perRound: Int) -> BoardGraph {
+        var items: [Record] = []
+        for r in 0..<rounds {
+            let ids = (0..<perRound).map { "art-\(r)-\($0)" }
+            items.append(Record(["id": .string("iter-\(r)"), "type": "iteration", "title": .string("R\(r)"), "art": .array(ids.map { .string($0) })]))
+            for id in ids { items.append(Record(["id": .string(id), "type": "art", "title": .string(id), "iteration": .string("iter-\(r)")])) }
+        }
+        items.append(Record(["id": "d1", "type": "decision", "title": "d1", "topic": "Tower", "art": ["art-0-0", "art-1-0"]]))
+        return BoardGraph(items: items, links: [])
+    }
+    @Test func everyDotGetsAPlaceAndTheSameBoardGivesTheSamePicture() {
+        let g = board(rounds: 6, perRound: 8)
+        let a = GraphLayout.compute(g), b = GraphLayout.compute(g)
+        #expect(a.count == g.nodes.count)
+        #expect(a == b)
+        #expect(a.values.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+    }
+    @Test func dotsOfOneRoundSitCloserTogetherThanDotsOfDifferentRounds() {
+        let g = board(rounds: 6, perRound: 8)
+        let p = GraphLayout.compute(g)
+        func dist(_ a: String, _ b: String) -> Double { hypot(Double(p[a]!.x - p[b]!.x), Double(p[a]!.y - p[b]!.y)) }
+        let same = (1..<8).map { dist("art-2-0", "art-2-\($0)") }.reduce(0, +) / 7
+        let other = (0..<8).map { dist("art-2-0", "art-4-\($0)") }.reduce(0, +) / 8
+        #expect(same < other)
+    }
+    @Test func aSmallChangeKeepsTheOldDotsWhereTheyWere() {
+        let g = board(rounds: 6, perRound: 8)
+        let first = GraphLayout.compute(g)
+        var items = (0..<6).flatMap { r -> [Record] in
+            let ids = (0..<8).map { "art-\(r)-\($0)" }
+            return [Record(["id": .string("iter-\(r)"), "type": "iteration", "title": "x", "art": .array(ids.map { .string($0) })])]
+                + ids.map { Record(["id": .string($0), "type": "art", "title": "x", "iteration": .string("iter-\(r)")]) }
+        }
+        items.append(Record(["id": "d1", "type": "decision", "title": "d1", "topic": "Tower", "art": ["art-0-0", "art-1-0"]]))
+        items.append(Record(["id": "art-new", "type": "art", "title": "new", "iteration": "iter-3"]))
+        let second = GraphLayout.compute(BoardGraph(items: items, links: []), previous: first)
+        let moved = first.map { hypot(Double($0.value.x - second[$0.key]!.x), Double($0.value.y - second[$0.key]!.y)) }
+        #expect(moved.max()! < 60)
+        let near = hypot(Double(second["art-new"]!.x - second["iter-3"]!.x), Double(second["art-new"]!.y - second["iter-3"]!.y))
+        #expect(near < 80)
+    }
+    @Test func aRealSizedBoardIsFastEnoughToLayOut() {
+        let g = board(rounds: 80, perRound: 7)
+        let start = Date()
+        let p = GraphLayout.compute(g)
+        let seconds = Date().timeIntervalSince(start)
+        print("layout of \(g.nodes.count) dots took \(seconds) s (debug build)")
+        #expect(p.count == g.nodes.count)
+        #expect(seconds < 20)
+    }
+    @Test func fitShowsTheWholePictureInTheWindow() {
+        let b = CGRect(x: -900, y: -500, width: 1800, height: 1000)
+        let v = GraphLayout.fit(b, in: CGSize(width: 900, height: 600))
+        let corner = v.screen(CGPoint(x: b.minX, y: b.minY)), far = v.screen(CGPoint(x: b.maxX, y: b.maxY))
+        #expect(corner.x >= 0 && corner.y >= 0 && far.x <= 900 && far.y <= 600)
+    }
+}

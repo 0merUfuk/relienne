@@ -423,7 +423,12 @@ struct CanvasInfo: View {
 
     var body: some View {
         let notes = model.cardsInOrder.filter { $0.record.type == .note }.count
-        if let id = model.selectedFrame, let frame = model.frames[id] {
+        if model.inGraph {
+            let s = model.graph.summary
+            text(model.game,
+                 "\(s.pictures) pictures · \(s.rounds) rounds · \(s.decisions) decisions",
+                 "Click a dot to see what it is and what it is tied to. Click a topic to show only that topic. Hover to light up its neighbours. Drag to move around, pinch or ⌘-scroll to zoom, ⌘0 fits everything. Esc steps back.")
+        } else if let id = model.selectedFrame, let frame = model.frames[id] {
             text(frame.title, count(model.cards(in: frame).count, "card"),
                  "Drag its name to move it with its cards. Double-click the name to rename it. ⌫ removes the frame and keeps the cards.")
         } else if let id = model.selectedLink, let link = model.links[id] {

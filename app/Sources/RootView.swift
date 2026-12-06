@@ -38,7 +38,7 @@ struct LibraryWindow: View {
         } detail: {
             Group {
                 if model.kind == .canvas {
-                    CanvasScreen()
+                    if model.canvasMode == .graph { GraphScreen() } else { CanvasScreen() }
                 } else if model.sidebar == .needsYou {
                     NeedsList()
                 } else {
@@ -55,8 +55,14 @@ struct LibraryWindow: View {
             .navigationSubtitle(subtitle)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    Picker("View", selection: $model.kind) { ForEach(ViewKind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                        .pickerStyle(.segmented).fixedSize()
+                    HStack(spacing: 12) {
+                        Picker("View", selection: $model.kind) { ForEach(ViewKind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                            .pickerStyle(.segmented).fixedSize()
+                        if model.kind == .canvas {
+                            Picker("Canvas", selection: $model.canvasMode) { ForEach(CanvasMode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                                .pickerStyle(.segmented).fixedSize()
+                        }
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { model.chooseAndAddPictures(undo: model.canvasUndo) } label: { Label("Add Pictures", systemImage: "plus") }
@@ -83,6 +89,10 @@ struct LibraryWindow: View {
         model.kind == .canvas ? model.game : model.sidebar == .needsYou ? "Needs You" : model.openRound ?? model.topic ?? model.game
     }
     private var subtitle: String {
+        if model.kind == .canvas && model.canvasMode == .graph {
+            let s = model.graph.summary
+            return "\(s.pictures) pictures · \(s.rounds) rounds · \(s.decisions) decisions"
+        }
         if model.kind == .canvas {
             guard let board = model.board else { return "No canvases yet" }
             let count = model.cardsInOrder.count

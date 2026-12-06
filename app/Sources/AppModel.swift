@@ -6,6 +6,8 @@ import SwiftUI
 enum SidebarChoice: Hashable { case needsYou, everything, topic(String) }
 enum LibraryMode: String, CaseIterable { case topic = "By Topic", date = "By Date" }
 enum ViewKind: String, CaseIterable { case library = "Library", canvas = "Canvas" }
+/// Inside Canvas: the whole board as a web, or the card canvases you arrange by hand.
+enum CanvasMode: String, CaseIterable { case graph = "Graph", layouts = "My Layouts" }
 
 enum Stage {
     case welcome
@@ -27,6 +29,17 @@ final class AppModel {
 
     var sidebar: SidebarChoice? = .everything { didSet { openRound = nil } }
     var kind: ViewKind = .library
+    var canvasMode: CanvasMode = .graph
+    // The graph. See AppModel+Graph.swift.
+    var graph = BoardGraph(items: [], links: [])
+    /// Where each dot sits, in layout units (canvas points = × GraphLayout.worldScale).
+    var graphPositions: [String: CGPoint] = [:]
+    var graphView: CanvasView?
+    var graphHover: String?
+    var arranging = false
+    var graphRoundSize: [String: Int] = [:]
+    @ObservationIgnored var graphSignature = 0
+    @ObservationIgnored var graphLayoutNumber = 0
     var mode: LibraryMode = .topic
     /// The thing the inspector shows, shared by Library and Canvas. Choosing something outside a group of cards ends the group.
     var selection: String? {
@@ -121,20 +134,21 @@ final class AppModel {
         readNumber += 1
         let mine = readNumber
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>, Set<String>)? in
+            let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>, Set<String>, BoardGraph)? in
                 guard let items = try? ws.find(Query(includeArchived: true)) else { return nil }
                 let moved = Set(items.filter { $0.type == .art && !ws.originalLooksPresent($0) }.map(\.id))
                 // Your own card and frame moves would bury everything else; a session's are worth seeing.
                 let log = ((try? ws.activity()) ?? []).filter { $0.role == "session" || !($0.path.contains("/place/") || $0.path.contains("/frames/")) }
                 let recent = Array(log.suffix(300).reversed())
                 let undoable = Set(recent.filter { e in (e.role == "session" || e.action == "archive") && Ref(path: e.path).flatMap { try? ws.read($0) }?.rev == e.toRev }.map(\.entry))
-                return (Library(items), recent, moved, undoable)
+                return (Library(items), recent, moved, undoable, BoardGraph(items: items, links: ws.links()))
             }.value
             // A newer read, or a change of your own, has overtaken this one.
             guard mine == readNumber else { return }
             guard let result else { errorMessage = "The board couldn't be read."; return }
             let first = library.all.isEmpty
-            (library, activity, moved, undoable) = result
+            (library, activity, moved, undoable, graph) = result
+            arrangeGraph()
             loadCanvases()
             // Pick something on the first read; later, keep "nothing selected" if that's what it was.
             if (first && selection == nil) || selection.map({ library.all[$0] == nil || library.all[$0]?.isArchived == true }) == true {

@@ -156,7 +156,19 @@ enum ClickCheck {
             case "notice-undo": if let entry = model.notice?.undo { model.undoSessionChange(entry) } else { print("nothing to undo in the notice") }
             case "notice-show": model.showNotice()
             case "needs": model.kind = .library; model.sidebar = .needsYou
-            case "canvas": model.kind = .canvas
+            case "canvas": model.kind = .canvas; model.canvasMode = .layouts
+            case "graph":
+                model.kind = .canvas; model.canvasMode = .graph
+                for _ in 0..<200 where model.graphPositions.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
+                model.fitGraph()
+            case "node":
+                // Picks a dot by the start of its title (a picture, round or decision) the way a click would.
+                let wanted = w.dropFirst().joined(separator: " ")
+                if let id = model.graph.nodes.first(where: { $0.title.hasPrefix(wanted) || $0.id == wanted })?.id { model.clickGraph(id) } else { print("no dot \(wanted)") }
+            case "hover-node":
+                let wanted = w.dropFirst().joined(separator: " ")
+                model.graphHover = model.graph.nodes.first(where: { $0.title.hasPrefix(wanted) || $0.id == wanted })?.id
+            case "unhover": model.graphHover = nil
             case "mark":
                 // several cards on the open canvas at once, by the start of their titles, separated by |
                 let wanted = w.dropFirst().joined(separator: " ").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
