@@ -38,7 +38,7 @@ extension AppModel {
 
     /// Around it: the selected thing with what it touches, once there is a window to arrange it in. Nil shows the whole board.
     var aroundLayout: AroundLayout? {
-        guard inGraph, let id = selection, graph.node(id) != nil, canvasSize.width > 0 else { return nil }
+        guard inGraph, graphLook == .auto || graphLook == .around, let id = selection, graph.node(id) != nil, canvasSize.width > 0 else { return nil }
         let size = aroundFrame
         let key = "\(id)|\(Int(size.width))x\(Int(size.height))|\(graphSignature)"
         if let c = aroundCache, c.key == key { return c.layout }
@@ -50,10 +50,17 @@ extension AppModel {
 
     /// Outline: with a topic chosen and nothing selected, that topic's decisions and their pictures in tidy rows.
     var outlineLayout: OutlineLayout? {
-        guard inGraph, aroundLayout == nil, let topic, canvasSize.width > 0 else { return nil }
-        let key = "\(topic)|\(graphSignature)"
+        guard inGraph, aroundLayout == nil, canvasSize.width > 0 else { return nil }
+        let chosen: String?
+        switch graphLook {
+        case .auto: guard let topic else { return nil }; chosen = topic
+        // Asked for by hand: the chosen topic, else the topic of the selected thing, else every topic.
+        case .outline: chosen = topic ?? selection.flatMap { graph.node($0)?.topic }
+        case .overview, .around: return nil
+        }
+        let key = "\(chosen ?? "*")|\(graphSignature)"
         if let c = outlineCache, c.key == key { return c.layout }
-        let layout = OutlineLayout.compute(graph, topic: topic)
+        let layout = OutlineLayout.compute(graph, topic: chosen)
         outlineCache = (key, layout)
         return layout
     }
@@ -67,14 +74,23 @@ extension AppModel {
     /// Whatever arrangement is showing instead of the whole-board constellation, if any.
     var webLook: WebLook? {
         if let a = aroundLayout { return WebLook(id: "around:\(a.centre)", spots: a.spots, edges: a.edges, captions: [], hidden: a.hidden, outline: false) }
-        if let o = outlineLayout { return WebLook(id: "outline:\(topic ?? "")", spots: o.spots, edges: o.edges, captions: o.captions, hidden: 0, outline: true) }
+        if let o = outlineLayout { return WebLook(id: "outline:\(topic ?? selection ?? "*")", spots: o.spots, edges: o.edges, captions: o.captions, hidden: 0, outline: true) }
         return nil
+    }
+
+    /// Why the look picked by hand can't be shown yet, if it can't.
+    var lookHint: String? {
+        switch graphLook {
+        case .around where selection == nil || graph.node(selection ?? "") == nil: "Around it needs something selected. Click a dot."
+        default: nil
+        }
     }
 
     /// Esc and the back button: first the selection, then the topic.
     func stepBack() {
         if selection != nil { selection = nil; marked = [] }
         else if topic != nil { sidebar = .everything }
+        else if graphLook != .auto { graphLook = .auto }
     }
     /// Room for the arrangement: the window less the strip at the bottom for the key and zoom, and the bar at the top.
     var aroundFrame: CGSize { CGSize(width: canvasSize.width, height: max(canvasSize.height - 130, 200)) }

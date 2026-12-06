@@ -68,6 +68,15 @@ struct GraphScreen: View {
                         .position(tooltipPosition(p, in: proxy.size))
                         .allowsHitTesting(false)
                 }
+                VStack(alignment: .trailing, spacing: 6) {
+                    LookPicker()
+                    if let hint = model.lookHint {
+                        Text(hint).font(Theme.fact).foregroundStyle(.secondary)
+                            .padding(.horizontal, 12).frame(height: 28).glassEffect(.regular, in: Capsule())
+                    }
+                }
+                .padding(14)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topTrailing)
                 HStack(alignment: .bottom) {
                     Legend()
                     Spacer(minLength: 12)
@@ -175,6 +184,36 @@ struct GraphScreen: View {
                 layer.opacity = a
                 layer.draw(text, at: at, anchor: anchor)
             }
+        }
+    }
+}
+
+/// The one small control: lets the owner pick the look by hand. Auto follows what is selected or filtered.
+private struct LookPicker: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(GraphLook.allCases, id: \.self) { look in
+                Button { model.graphLook = look } label: {
+                    Text(look.rawValue).font(.system(size: 12, weight: model.graphLook == look ? .semibold : .regular))
+                        .foregroundStyle(model.graphLook == look ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 11).frame(height: 26)
+                        .background(Capsule().fill(model.graphLook == look ? Color.primary.opacity(0.16) : .clear))
+                }
+                .buttonStyle(.plain)
+                .help(help(look))
+            }
+        }
+        .padding(3).glassEffect(.regular, in: Capsule())
+    }
+
+    private func help(_ look: GraphLook) -> String {
+        switch look {
+        case .auto: "Follows what you select or filter: whole board, around a thing, or an outline of a topic"
+        case .overview: "Always the whole board"
+        case .around: "The selected thing in the middle with what it touches"
+        case .outline: "Topic, decisions and pictures in tidy rows"
         }
     }
 }

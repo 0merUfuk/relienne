@@ -9,6 +9,9 @@ enum ViewKind: String, CaseIterable { case library = "Library", canvas = "Canvas
 /// Inside Canvas: the whole board as a web, or the card canvases you arrange by hand.
 enum CanvasMode: String, CaseIterable { case graph = "Graph", layouts = "My Layouts" }
 
+/// Which picture of the board the Graph shows. Auto follows what is selected or filtered; the others are the owner's override.
+enum GraphLook: String, CaseIterable { case auto = "Auto", overview = "Overview", around = "Around it", outline = "Outline" }
+
 enum Stage {
     case welcome
     case working(String)
@@ -36,6 +39,7 @@ final class AppModel {
     var graphPositions: [String: CGPoint] = [:]
     var graphView: CanvasView?
     var graphHover: String?
+    var graphLook: GraphLook = .auto { didSet { if graphLook != oldValue { aroundOverride = nil } } }
     /// Pan and zoom the owner did inside Around it. Cleared whenever the middle thing changes.
     var aroundOverride: CanvasView?
     @ObservationIgnored var aroundCache: (key: String, layout: AroundLayout?)?

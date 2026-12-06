@@ -169,6 +169,10 @@ enum ClickCheck {
                 let wanted = w.dropFirst().joined(separator: " ")
                 model.graphHover = model.graph.nodes.first(where: { $0.title.hasPrefix(wanted) || $0.id == wanted })?.id
             case "unhover": model.graphHover = nil
+            case "look": model.graphLook = GraphLook.allCases.first { $0.rawValue.lowercased().hasPrefix(w[1].lowercased()) } ?? .auto
+            case "pick-topic":
+                let wanted = w.dropFirst().joined(separator: " ")
+                model.sidebar = wanted == "none" ? .everything : .topic(wanted)
             case "mark":
                 // several cards on the open canvas at once, by the start of their titles, separated by |
                 let wanted = w.dropFirst().joined(separator: " ").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
