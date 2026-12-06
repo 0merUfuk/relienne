@@ -39,6 +39,9 @@ final class AppModel {
     var graphPositions: [String: CGPoint] = [:]
     var graphView: CanvasView?
     var graphHover: String?
+    /// A line dragged from one dot onto another, waiting for its words.
+    var graphLinkBox: GraphLinkBox?
+    var graphToast: GraphToast?
     var graphLook: GraphLook = .auto { didSet { if graphLook != oldValue { aroundOverride = nil } } }
     /// Pan and zoom the owner did inside Around it. Cleared whenever the middle thing changes.
     var aroundOverride: CanvasView?

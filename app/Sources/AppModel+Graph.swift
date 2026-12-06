@@ -86,6 +86,43 @@ extension AppModel {
         }
     }
 
+    // MARK: joining two dots
+
+    /// Pictures, rounds, decisions and notes can be joined. A topic is only a heading.
+    func graphLinkable(_ id: String) -> Bool { graph.node(id).map { $0.kind != .topic } ?? false }
+
+    /// The two dots to join have been picked: ask for the words.
+    func beginGraphLink(_ from: String, _ to: String) {
+        guard from != to, graphLinkable(from), graphLinkable(to) else { return }
+        if graph.edges.contains(where: { ($0.kind == .drawn || $0.kind == .replaces) && $0.from == from && $0.to == to }) {
+            showToast("Already joined that way", canUndo: false); return
+        }
+        graphLinkBox = GraphLinkBox(from: from, to: to)
+    }
+
+    func saveGraphLink(label: String, undo: UndoManager?) {
+        guard let box = graphLinkBox else { return }
+        graphLinkBox = nil
+        let words = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let state = LinkState(from: box.from, to: box.to, label: words)
+        guard change([.link(Self.newID("link"), from: nil, to: state)], on: boardID ?? "", name: "Join", undo: undo) else { return }
+        func name(_ id: String) -> String { String((graph.node(id)?.title ?? id).replacingOccurrences(of: "\n", with: " ").prefix(28)) }
+        showToast("Joined “\(name(box.from))” → “\(name(box.to))”" + (words.isEmpty ? "" : " · \(words)"))
+    }
+
+    func showToast(_ text: String, canUndo: Bool = true) {
+        let toast = GraphToast(text: text, canUndo: canUndo)
+        graphToast = toast
+        Task { try? await Task.sleep(for: .seconds(7)); if graphToast?.id == toast.id { graphToast = nil } }
+    }
+
+    /// The web read again from what is on disk, after a join or an undo.
+    func refreshGraph() {
+        guard let ws = workspace else { return }
+        graph = BoardGraph(items: Array(library.all.values), links: ws.links())
+        arrangeGraph()
+    }
+
     /// Esc and the back button: first the selection, then the topic.
     func stepBack() {
         if selection != nil { selection = nil; marked = [] }
@@ -127,6 +164,7 @@ extension AppModel {
 
     /// What a click on a dot does: pictures, rounds and decisions are shown in the inspector; a topic filters the web.
     func clickGraph(_ id: String?) {
+        graphLinkBox = nil
         guard let id else { selection = nil; marked = []; return }
         if let node = graph.node(id), node.kind == .topic {
             sidebar = topic == node.title ? .everything : .topic(node.title)
@@ -156,6 +194,12 @@ extension AppModel {
         return out
     }
 }
+
+/// A line dragged from one dot onto another, waiting for its words.
+struct GraphLinkBox: Equatable { var from: String; var to: String; var label = "" }
+
+/// A short note at the bottom of the Graph with a way to take the last thing back.
+struct GraphToast: Equatable { var id = UUID(); var text: String; var canUndo = true }
 
 /// One arrangement of part of the board, in canvas points: what to draw and where.
 struct WebLook {

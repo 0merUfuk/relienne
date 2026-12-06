@@ -8,6 +8,13 @@ struct GraphScreen: View {
     @State private var panStart: CanvasView?
     @State private var pinchStart: CanvasView?
     @State private var hoverPoint: CGPoint = .zero
+    @State private var dragMode = DragMode.undecided
+    @State private var rubber: Rubber?
+    @Environment(\.undoManager) private var undo
+
+    private enum DragMode { case undecided, pan, link }
+    /// A line being dragged from one dot, and the dot it would land on.
+    private struct Rubber { var from: String; var point: CGPoint; var target: String? }
 
     var body: some View {
         GeometryReader { proxy in
@@ -20,13 +27,28 @@ struct GraphScreen: View {
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { value in
                             guard hypot(value.translation.width, value.translation.height) > 4 else { return }
-                            let start = panStart ?? model.canvasView
-                            panStart = start
-                            model.setCanvasView(start.panned(by: value.translation))
+                            // A drag that starts on a dot draws a line to join it to another; one that starts on empty space moves the board.
+                            if dragMode == .undecided {
+                                if let from = model.graphNode(at: value.startLocation), model.graphLinkable(from) {
+                                    dragMode = .link; rubber = Rubber(from: from, point: value.location, target: nil)
+                                } else { dragMode = .pan }
+                            }
+                            if dragMode == .link {
+                                guard var r = rubber else { return }
+                                r.point = value.location
+                                let hit = model.graphNode(at: value.location)
+                                r.target = hit.flatMap { $0 != r.from && model.graphLinkable($0) ? $0 : nil }
+                                rubber = r
+                            } else {
+                                let start = panStart ?? model.canvasView
+                                panStart = start
+                                model.setCanvasView(start.panned(by: value.translation))
+                            }
                         }
                         .onEnded { value in
-                            if hypot(value.translation.width, value.translation.height) <= 4 { model.clickGraph(model.graphNode(at: value.startLocation)) }
-                            panStart = nil
+                            if dragMode == .link { if let r = rubber, let to = r.target { model.beginGraphLink(r.from, to) } }
+                            else if hypot(value.translation.width, value.translation.height) <= 4 { model.clickGraph(model.graphNode(at: value.startLocation)) }
+                            dragMode = .undecided; rubber = nil; panStart = nil
                         })
                     .simultaneousGesture(MagnifyGesture()
                         .onChanged { value in
@@ -63,7 +85,22 @@ struct GraphScreen: View {
                     .padding(14)
                     .help("Back to the whole board (Esc)")
                 }
-                if let id = model.graphHover, id != model.selection || model.webLook == nil, let node = model.graph.node(id), let p = model.graphScreen(id) {
+                if rubber != nil || model.graphLinkBox != nil { joinPreview(in: proxy.size) }
+                if let box = model.graphLinkBox, let a = model.graphScreen(box.from), let b = model.graphScreen(box.to) {
+                    GraphLinkForm(box: box)
+                        .position(x: min(max((a.x + b.x) / 2, 140), proxy.size.width - 140), y: min(max((a.y + b.y) / 2 + 120, 150), proxy.size.height - 190))
+                }
+                if let toast = model.graphToast {
+                    HStack(spacing: 12) {
+                        Text(toast.text).font(.system(size: 12.5)).lineLimit(1)
+                        if toast.canUndo {
+                            Button("Undo") { undo?.undo(); model.graphToast = nil }.buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accentText)
+                        }
+                    }
+                    .padding(.horizontal, 16).frame(height: 36).glassEffect(.regular, in: Capsule())
+                    .position(x: proxy.size.width / 2, y: proxy.size.height - 86)
+                }
+                if let id = model.graphHover, id != model.selection || model.webLook == nil, rubber == nil, let node = model.graph.node(id), let p = model.graphScreen(id) {
                     Tooltip(node: node, size: model.graphRoundSize[id] ?? 0)
                         .position(tooltipPosition(p, in: proxy.size))
                         .allowsHitTesting(false)
@@ -99,7 +136,26 @@ struct GraphScreen: View {
         }
         .focusable().focused($focused).focusEffectDisabled()
         .onAppear { focused = true; model.fitGraph() }
-        .onKeyPress(.escape) { model.stepBack(); model.graphHover = nil; return .handled }
+        .onKeyPress(.escape) {
+            if model.graphLinkBox != nil { model.graphLinkBox = nil; return .handled }
+            model.stepBack(); model.graphHover = nil; return .handled
+        }
+    }
+
+    /// The line being dragged, or the one waiting for its words.
+    private func joinPreview(in size: CGSize) -> some View {
+        let from = rubber?.from ?? model.graphLinkBox?.from
+        let target = rubber?.target ?? model.graphLinkBox?.to
+        return Canvas { context, _ in
+            guard let from, let a = model.graphScreen(from) else { return }
+            let end = target.flatMap { model.graphScreen($0) } ?? rubber?.point ?? a
+            var path = Path(); path.move(to: a); path.addLine(to: end)
+            context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, dash: [7, 5]))
+            for p in [a, target != nil ? end : nil].compactMap({ $0 }) {
+                context.stroke(Path(ellipseIn: CGRect(x: p.x - 16, y: p.y - 16, width: 32, height: 32)), with: .color(Theme.accent), lineWidth: 2.5)
+            }
+        }
+        .frame(width: size.width, height: size.height).allowsHitTesting(false)
     }
 
     private func tooltipPosition(_ screen: CGPoint, in size: CGSize) -> CGPoint {
@@ -134,6 +190,7 @@ struct GraphScreen: View {
             case .madeIn: context.stroke(path, with: .color(.secondary.opacity(0.22 * faded)), lineWidth: 0.5)
             case .replaces, .drawn:
                 context.stroke(path, with: .color(Theme.accent.opacity(faded)), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                drawJoin(context, from: a, to: b, label: e.label, faded: faded)
             }
         }
         // Dots: small ones first, so the big ones lie on top.
@@ -185,6 +242,62 @@ struct GraphScreen: View {
                 layer.draw(text, at: at, anchor: anchor)
             }
         }
+    }
+}
+
+/// The arrowhead in the middle of a line someone drew, pointing the way it was drawn, and its words.
+private func drawJoin(_ context: GraphicsContext, from a: CGPoint, to b: CGPoint, label: String, faded: Double) {
+    let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), angle = atan2(b.y - a.y, b.x - a.x), r = 7.0
+    var arrow = Path()
+    arrow.move(to: CGPoint(x: mid.x + cos(angle) * r, y: mid.y + sin(angle) * r))
+    arrow.addLine(to: CGPoint(x: mid.x + cos(angle + 2.5) * r, y: mid.y + sin(angle + 2.5) * r))
+    arrow.addLine(to: CGPoint(x: mid.x + cos(angle - 2.5) * r, y: mid.y + sin(angle - 2.5) * r))
+    arrow.closeSubpath()
+    context.fill(arrow, with: .color(Theme.accent.opacity(faded)))
+    guard !label.isEmpty else { return }
+    context.drawLayer { layer in
+        layer.addFilter(.shadow(color: Theme.wall, radius: 2.5, x: 0, y: 0, blendMode: .normal, options: []))
+        layer.opacity = faded
+        layer.draw(Text(label).font(.system(size: 11.5, weight: .semibold)).foregroundColor(Theme.accentText), at: CGPoint(x: mid.x, y: mid.y - 12))
+    }
+}
+
+/// Where a line gets its words: type your own or pick a common one. Words are optional.
+private struct GraphLinkForm: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var undo
+    @FocusState private var typing: Bool
+    let box: GraphLinkBox
+    static let common = ["then", "replaces", "same light", "better than"]
+    private func name(_ id: String) -> String { String((model.graph.node(id)?.title ?? id).replacingOccurrences(of: "\n", with: " ").prefix(26)) }
+
+    var body: some View {
+        let label = Binding(get: { model.graphLinkBox?.label ?? "" }, set: { model.graphLinkBox?.label = $0 })
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(name(box.from)) → \(name(box.to))").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                .padding(.horizontal, 9).padding(.bottom, 4)
+            TextField("Words on the line (optional)", text: label)
+                .textFieldStyle(.plain).font(.system(size: 13))
+                .padding(.horizontal, 9).padding(.vertical, 7)
+                .overlay { RoundedRectangle(cornerRadius: 7).stroke(Theme.accent, lineWidth: 1.5) }
+                .focused($typing)
+                .onSubmit { model.saveGraphLink(label: model.graphLinkBox?.label ?? "", undo: undo) }
+                .onExitCommand { model.graphLinkBox = nil }
+                .padding(.bottom, 4)
+            ForEach(Self.common, id: \.self) { words in
+                Button { model.saveGraphLink(label: words, undo: undo) } label: { Text(words).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).font(.system(size: 13)).padding(.horizontal, 9).padding(.vertical, 4)
+            }
+            Divider().padding(.vertical, 3)
+            Button { model.saveGraphLink(label: "", undo: undo) } label: { Text("No label").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                .buttonStyle(.plain).font(.system(size: 13)).padding(.horizontal, 9).padding(.vertical, 4)
+            Button { model.graphLinkBox = nil } label: { Text("Cancel").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.secondary).padding(.horizontal, 9).padding(.vertical, 4)
+        }
+        .padding(7).frame(width: 236)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .shadow(color: .black.opacity(0.28), radius: 16, y: 6)
+        .onAppear { typing = true }
     }
 }
 
@@ -243,7 +356,9 @@ private struct AroundScene: View {
                     case .topic: context.stroke(path, with: .color(Theme.accent.opacity(0.4)), lineWidth: 1)
                     case .nextRound: context.stroke(path, with: .color(.primary.opacity(0.3)), lineWidth: 1)
                     case .madeIn: context.stroke(path, with: .color(.secondary.opacity(ring2 ? 0.28 : 0.45)), lineWidth: ring2 ? 0.8 : 1.1)
-                    case .replaces, .drawn: context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    case .replaces, .drawn:
+                        context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        drawJoin(context, from: pa, to: pb, label: e.label, faded: 1)
                     }
                 }
             }

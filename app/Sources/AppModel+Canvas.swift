@@ -150,6 +150,7 @@ extension AppModel {
         }
         readAgain(done.compactMap { if case .note(let id, _, _) = $0 { id } else { nil } })
         loadCanvases()
+        if done.contains(where: { if case .link = $0 { true } else { false } }) { refreshGraph() }
         if let selection, library.all[selection]?.isArchived == true { deselect() }
         let all = done.count == wanted
         guard !done.isEmpty else { return all }

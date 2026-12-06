@@ -169,6 +169,13 @@ enum ClickCheck {
                 let wanted = w.dropFirst().joined(separator: " ")
                 model.graphHover = model.graph.nodes.first(where: { $0.title.hasPrefix(wanted) || $0.id == wanted })?.id
             case "unhover": model.graphHover = nil
+            case "join":
+                // join <from title or id> | <to title or id>: what finishing a drag from one dot onto another does
+                let ends = w.dropFirst().joined(separator: " ").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+                func find(_ s: String) -> String? { model.graph.nodes.first(where: { $0.title.hasPrefix(s) || $0.id == s })?.id }
+                if ends.count == 2, let a = find(ends[0]), let b = find(ends[1]) { model.beginGraphLink(a, b) } else { print("join: need two dots") }
+            case "around-edges": print("around drawn edges:", model.aroundLayout?.edges.filter { $0.kind == .drawn || $0.kind == .replaces }.map { "\($0.from)>\($0.to) \($0.label)" } ?? [], "graph drawn:", model.graph.edges.filter { $0.kind == .drawn }.count)
+            case "join-label": model.saveGraphLink(label: w.dropFirst().joined(separator: " ") == "-" ? "" : w.dropFirst().joined(separator: " "), undo: window.undoManager)
             case "look": model.graphLook = GraphLook.allCases.first { $0.rawValue.lowercased().hasPrefix(w[1].lowercased()) } ?? .auto
             case "pick-topic":
                 let wanted = w.dropFirst().joined(separator: " ")

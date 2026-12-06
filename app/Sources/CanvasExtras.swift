@@ -427,7 +427,7 @@ struct CanvasInfo: View {
             let s = model.graph.summary
             text(model.game,
                  "\(s.pictures) pictures · \(s.rounds) rounds · \(s.decisions) decisions",
-                 "Click a dot to see what it is and what it is tied to. Click a topic to show only that topic. Hover to light up its neighbours. Drag to move around, pinch or ⌘-scroll to zoom, ⌘0 fits everything. Esc steps back.")
+                 "Click a dot to see what it is and what it is tied to. Click a topic to show only that topic. Hover to light up its neighbours. Drag from one dot onto another to join them. Drag empty space to move around, pinch or ⌘-scroll to zoom, ⌘0 fits everything. Esc steps back.")
         } else if let id = model.selectedFrame, let frame = model.frames[id] {
             text(frame.title, count(model.cards(in: frame).count, "card"),
                  "Drag its name to move it with its cards. Double-click the name to rename it. ⌫ removes the frame and keeps the cards.")
