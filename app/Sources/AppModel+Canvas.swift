@@ -24,7 +24,7 @@ extension AppModel {
     var board: Record? { boards.first { $0.id == boardID } }
     var cards: [String: CardState] { boardID.flatMap { layouts[$0] } ?? [:] }
     var frames: [String: FrameState] { boardID.flatMap { frameLayouts[$0] } ?? [:] }
-    var canvasView: CanvasView { inGraph ? (graphView ?? CanvasView()) : boardID.flatMap { canvasViews[$0] } ?? CanvasView() }
+    var canvasView: CanvasView { inGraph ? (inAround ? (aroundOverride ?? aroundHome) : graphView ?? CanvasView()) : boardID.flatMap { canvasViews[$0] } ?? CanvasView() }
     var inGraph: Bool { kind == .canvas && canvasMode == .graph }
     /// While a name, note or label is being typed, the canvas's own keys stand aside.
     var isTyping: Bool { renaming != nil || renamingFrame != nil || noteDraft != nil || linkBox != nil }
@@ -377,7 +377,7 @@ extension AppModel {
         return all.isEmpty ? nil : all.dropFirst().reduce(all[0]) { $0.union($1) }
     }
 
-    func setCanvasView(_ view: CanvasView) { if inGraph { graphView = view } else if let boardID { canvasViews[boardID] = view } }
+    func setCanvasView(_ view: CanvasView) { if inAround { aroundOverride = view } else if inGraph { graphView = view } else if let boardID { canvasViews[boardID] = view } }
 
     /// Room is left at the top for the canvas names and at the bottom for the tray.
     private func fit(_ content: CGRect) {
@@ -387,6 +387,7 @@ extension AppModel {
 
     func zoomToFit() {
         guard canvasSize.width > 0 else { return }
+        if inAround { aroundOverride = nil; return }
         if inGraph { fitGraph(); return }
         guard let bounds = contentBounds else {
             setCanvasView(CanvasView(offset: CGSize(width: canvasSize.width / 2, height: canvasSize.height / 2))); return

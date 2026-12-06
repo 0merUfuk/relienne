@@ -36,8 +36,39 @@ extension AppModel {
         graphPositions[id].map { CGPoint(x: $0.x * GraphLayout.worldScale, y: $0.y * GraphLayout.worldScale) }
     }
 
-    /// The dot nearest a point in the window, if one is close enough to mean it.
+    /// Around it: the selected thing with what it touches, once there is a window to arrange it in. Nil shows the whole board.
+    var aroundLayout: AroundLayout? {
+        guard inGraph, let id = selection, graph.node(id) != nil, canvasSize.width > 0 else { return nil }
+        let size = aroundFrame
+        let key = "\(id)|\(Int(size.width))x\(Int(size.height))|\(graphSignature)"
+        if let c = aroundCache, c.key == key { return c.layout }
+        let layout = AroundLayout.compute(graph, centre: id, width: size.width, height: size.height)
+        aroundCache = (key, layout)
+        return layout
+    }
+    var inAround: Bool { aroundLayout != nil }
+    /// Room for the arrangement: the window less the strip at the bottom for the key and zoom, and the bar at the top.
+    var aroundFrame: CGSize { CGSize(width: canvasSize.width, height: max(canvasSize.height - 130, 200)) }
+    var aroundHome: CanvasView { CanvasView(zoom: 1, offset: CGSize(width: 0, height: 50)) }
+
+    /// Where a dot is in the window, whichever look is showing. Nil if it isn't shown.
+    func graphScreen(_ id: String) -> CGPoint? {
+        if let layout = aroundLayout { return layout.spot(id).map { canvasView.screen(CGPoint(x: $0.x, y: $0.y)) } }
+        return graphPoint(id).map(canvasView.screen)
+    }
+
+    /// The thing under a point in the window, if any.
     func graphNode(at point: CGPoint) -> String? {
+        if let layout = aroundLayout {
+            let view = canvasView
+            var best: (id: String, area: Double)?
+            for s in layout.spots {
+                let c = view.screen(CGPoint(x: s.x, y: s.y)), w = max(s.width * view.zoom, 14), h = max(s.size * view.zoom, 14)
+                guard abs(point.x - c.x) <= w / 2, abs(point.y - c.y) <= h / 2 else { continue }
+                if best == nil || w * h < best!.area { best = (s.id, w * h) }
+            }
+            return best?.id
+        }
         let view = canvasView
         var best: (id: String, score: Double)?
         for n in graph.nodes {
@@ -54,6 +85,7 @@ extension AppModel {
         guard let id else { selection = nil; marked = []; return }
         if let node = graph.node(id), node.kind == .topic {
             sidebar = topic == node.title ? .everything : .topic(node.title)
+            selection = nil
             return
         }
         if library.all[id] != nil { selection = id }

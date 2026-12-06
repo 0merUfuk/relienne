@@ -36,6 +36,9 @@ final class AppModel {
     var graphPositions: [String: CGPoint] = [:]
     var graphView: CanvasView?
     var graphHover: String?
+    /// Pan and zoom the owner did inside Around it. Cleared whenever the middle thing changes.
+    var aroundOverride: CanvasView?
+    @ObservationIgnored var aroundCache: (key: String, layout: AroundLayout?)?
     var arranging = false
     var graphRoundSize: [String: Int] = [:]
     @ObservationIgnored var graphSignature = 0
@@ -47,6 +50,7 @@ final class AppModel {
             if let selection { fresh.remove(selection) }
             if let selection, !marked.contains(selection) { marked = [] }
             if selection != nil { selectedFrame = nil; selectedLink = nil }
+            if selection != oldValue { aroundOverride = nil }
         }
     }
     /// Two or more cards selected together on a canvas, in the order they were picked.

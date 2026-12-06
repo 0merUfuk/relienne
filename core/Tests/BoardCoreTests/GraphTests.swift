@@ -140,3 +140,46 @@ import Testing
         #expect(corner.x >= 0 && corner.y >= 0 && far.x <= 900 && far.y <= 600)
     }
 }
+
+@Suite struct BoardAround {
+    func rec(_ id: String, _ type: String, status: String? = nil, topic: String? = nil, extra: Fields = [:]) -> Record {
+        var f: Fields = ["id": .string(id), "type": .string(type), "title": .string(id)]
+        if let status { f["status"] = .string(status) }
+        if let topic { f["topic"] = .string(topic) }
+        f.merge(extra) { $1 }
+        return Record(f)
+    }
+    /// One round of `n` pictures; the first is locked and belongs to a Tower decision.
+    func board(_ n: Int) -> BoardGraph {
+        var items = [rec("iter-01", "iteration"), rec("d1", "decision", status: "locked", topic: "Tower", extra: ["art": ["art-00"]])]
+        for i in 0..<n {
+            let id = String(format: "art-%02d", i)
+            items.append(rec(id, "art", status: i == 0 ? "locked" : i == 1 ? "chosen" : "candidate", extra: ["iteration": "iter-01"]))
+        }
+        return BoardGraph(items: items, links: [])
+    }
+
+    @Test func aPictureSitsInTheMiddleWithItsRoundAndDecisionAround() throws {
+        let a = try #require(AroundLayout.compute(board(12), centre: "art-00", width: 800, height: 700))
+        #expect(a.centre == "art-00" && a.spot("art-00")?.ring == 0)
+        #expect(a.spot("art-00")?.x == 400 && a.spot("art-00")?.y == 350)
+        #expect(a.spot("iter-01")?.ring == 1 && a.spot("d1")?.ring == 1)
+        // The round's other pictures show in the outer ring, the middle one is not repeated.
+        #expect(a.spots.filter { $0.ring == 2 }.count == 7)
+        #expect(Set(a.spots.map(\.id)).count == a.spots.count)
+    }
+    @Test func aBigRoundShowsLockedAndChosenFirstAndSaysHowManyAreLeftOut() throws {
+        let a = try #require(AroundLayout.compute(board(60), centre: "iter-01", width: 800, height: 700))
+        #expect(a.spots.filter { $0.ring == 1 && $0.id.hasPrefix("art") }.count == 30)
+        #expect(a.hidden == 30)
+        #expect(a.spot("art-00") != nil && a.spot("art-01") != nil)
+        #expect(a.edges.allSatisfy { a.spot($0.from) != nil && a.spot($0.to) != nil })
+    }
+    @Test func everythingStaysInsideTheWindowAndTheSameInputGivesTheSameArrangement() throws {
+        let g = board(40)
+        let a = try #require(AroundLayout.compute(g, centre: "d1", width: 900, height: 600))
+        for s in a.spots { #expect(s.x >= 0 && s.x <= 900 && s.y >= 0 && s.y <= 600) }
+        #expect(a.spots == AroundLayout.compute(g, centre: "d1", width: 900, height: 600)?.spots)
+        #expect(AroundLayout.compute(g, centre: "nothing", width: 900, height: 600) == nil)
+    }
+}

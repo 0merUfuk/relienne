@@ -14,6 +14,8 @@ struct GraphScreen: View {
             ZStack(alignment: .topLeading) {
                 Canvas { context, size in draw(context, size) }
                     .frame(width: proxy.size.width, height: proxy.size.height)
+                    .opacity(model.inAround ? 0 : 1)
+                    .animation(.smooth(duration: 0.35), value: model.inAround)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { value in
@@ -48,9 +50,21 @@ struct GraphScreen: View {
                         Text("Arranging the board…").font(Theme.fact).foregroundStyle(.secondary)
                     }.frame(width: proxy.size.width, height: proxy.size.height)
                 }
-                if let id = model.graphHover, let node = model.graph.node(id), let p = model.graphPoint(id) {
+                if let layout = model.aroundLayout {
+                    AroundScene(layout: layout, view: model.canvasView)
+                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                        .allowsHitTesting(false)
+                    Button { model.selection = nil } label: {
+                        Label("Whole board", systemImage: "chevron.left").font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .buttonStyle(.plain).padding(.horizontal, 14).frame(height: 32)
+                    .glassEffect(.regular.interactive(), in: Capsule())
+                    .padding(14)
+                    .help("Back to the whole board (Esc)")
+                }
+                if let id = model.graphHover, id != model.selection || !model.inAround, let node = model.graph.node(id), let p = model.graphScreen(id) {
                     Tooltip(node: node, size: model.graphRoundSize[id] ?? 0)
-                        .position(tooltipPosition(model.canvasView.screen(p), in: proxy.size))
+                        .position(tooltipPosition(p, in: proxy.size))
                         .allowsHitTesting(false)
                 }
                 HStack(alignment: .bottom) {
@@ -159,6 +173,102 @@ struct GraphScreen: View {
                 layer.addFilter(.shadow(color: Theme.wall, radius: 2.5, x: 0, y: 0, blendMode: .normal, options: []))
                 layer.opacity = a
                 layer.draw(text, at: at, anchor: anchor)
+            }
+        }
+    }
+}
+
+/// Around it: the middle thing, what it touches in a ring, and what those touch in an outer ring. Pictures show as pictures.
+private struct AroundScene: View {
+    @Environment(AppModel.self) private var model
+    let layout: AroundLayout
+    let view: CanvasView
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                for e in layout.edges {
+                    guard let a = layout.spot(e.from), let b = layout.spot(e.to) else { continue }
+                    var path = Path()
+                    path.move(to: view.screen(CGPoint(x: a.x, y: a.y)))
+                    path.addLine(to: view.screen(CGPoint(x: b.x, y: b.y)))
+                    let ring2 = a.ring == 2 || b.ring == 2
+                    switch e.kind {
+                    case .decided: context.stroke(path, with: .color(Theme.accent.opacity(0.85)), lineWidth: 1.6)
+                    case .topic: context.stroke(path, with: .color(Theme.accent.opacity(0.4)), lineWidth: 1)
+                    case .nextRound: context.stroke(path, with: .color(.primary.opacity(0.3)), lineWidth: 1)
+                    case .madeIn: context.stroke(path, with: .color(.secondary.opacity(ring2 ? 0.28 : 0.45)), lineWidth: ring2 ? 0.8 : 1.1)
+                    case .replaces, .drawn: context.stroke(path, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    }
+                }
+            }
+            ForEach(layout.spots, id: \.id) { spot in
+                if let node = model.graph.node(spot.id) {
+                    AroundNode(node: node, spot: spot, zoom: view.zoom, hovering: model.graphHover == spot.id)
+                        .position(view.screen(CGPoint(x: spot.x, y: spot.y)))
+                        .transition(.scale(scale: 0.2).combined(with: .opacity))
+                }
+            }
+            if layout.hidden > 0 {
+                Text("+ \(layout.hidden) more pictures not shown")
+                    .font(Theme.fact).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).position(x: model.canvasSize.width / 2, y: model.canvasSize.height - 84)
+            }
+        }
+        .animation(.smooth(duration: 0.4), value: layout.centre)
+    }
+}
+
+private struct AroundNode: View {
+    @Environment(AppModel.self) private var model
+    let node: BoardGraph.Node
+    let spot: AroundLayout.Spot
+    let zoom: Double
+    let hovering: Bool
+
+    var body: some View {
+        let w = spot.width * zoom, h = spot.size * zoom
+        Group {
+            switch node.kind {
+            case .picture: picture(side: h)
+            case .round:
+                Text("R\(Int(node.id.drop { !$0.isNumber }) ?? 0)")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.primary)
+                    .frame(width: h, height: h)
+                    .background(Circle().fill(Theme.wall)).overlay(Circle().strokeBorder(.primary.opacity(0.7), lineWidth: 1.2))
+            case .decision:
+                Text(node.title.replacingOccurrences(of: "\n", with: " ")).font(.system(size: spot.ring == 0 ? 14 : 11.5, weight: node.status == .locked ? .bold : .medium))
+                    .foregroundStyle(Theme.accentText).lineLimit(1).truncationMode(.tail).padding(.horizontal, 10)
+                    .frame(width: w, height: max(h, 26))
+                    .background(Capsule().fill(Theme.accent.opacity(0.22))).background(Capsule().fill(Theme.wall))
+                    .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: node.status == .locked ? 2 : 1))
+            case .topic:
+                Text(node.title).font(.system(size: 13, weight: .bold)).foregroundStyle(.primary).lineLimit(1).padding(.horizontal, 10)
+                    .frame(width: w, height: max(h, 28))
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Theme.accent.opacity(0.28))).background(RoundedRectangle(cornerRadius: 8).fill(Theme.wall))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 1.4))
+            case .note:
+                RoundedRectangle(cornerRadius: 3).fill(.yellow).frame(width: h, height: h)
+            }
+        }
+        .scaleEffect(hovering ? 1.08 : 1)
+        .animation(.smooth(duration: 0.15), value: hovering)
+    }
+
+    private func picture(side: Double) -> some View {
+        let url = model.library.all[node.id].flatMap { model.library.pictures(of: $0).first }.flatMap { model.workspace?.thumbnailURL(of: $0) }
+        let shape = RoundedRectangle(cornerRadius: spot.ring == 0 ? 12 : 8)
+        let locked = node.status == .locked
+        return ZStack(alignment: .bottom) {
+            FilePicture(url: url, side: spot.ring == 0 ? 640 : 320).frame(width: side, height: side).clipShape(shape)
+                .opacity(node.status == .superseded ? 0.5 : 1)
+                .overlay(shape.strokeBorder(locked ? Theme.accent : node.status == .chosen ? Color.primary.opacity(0.8) : Color.primary.opacity(0.12), lineWidth: locked ? 2.5 : node.status == .chosen ? 1.5 : 0.8))
+                .overlay { if spot.ring == 0 { shape.strokeBorder(.white, lineWidth: 2).padding(-4) } }
+                .shadow(color: .black.opacity(spot.ring == 0 ? 0.5 : 0.25), radius: spot.ring == 0 ? 14 : 4, y: 3)
+            if spot.ring == 0 {
+                Text(node.title.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    .padding(.horizontal, 8).padding(.vertical, 3).background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white)
+                    .offset(y: 26).fixedSize()
             }
         }
     }

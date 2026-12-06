@@ -15,6 +15,7 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 | 5 | Add pictures from inside the app (drop, ⇧⌘A, toolbar +), change status (Candidate / Chosen), Lock with confirmation and a reason, Replace With Another, Archive, all with Undo | built, waiting for review. Checked on copies of the board only; real Finder drag-and-drop and the menus have not been tried by hand |
 | G1 | Graph Canvas, step 1 of 7: the board worked out as a web (pictures, rounds, decisions, topics and the lines between them), read only. `canvas graph` prints it. No screen yet; the clickable preview was approved 2026-12-06 | built, waiting for review |
 | G2 | Graph Canvas, step 2 of 7: the Overview in the app. Canvas tab → Graph shows the whole board as a constellation (topics, decisions, rounds, pictures). Pan, zoom, hover to light up neighbours, click to select (shared with the inspector), click a topic to filter, search dims the rest. Your card canvases moved under "My Layouts" (nothing deleted). Test copy only: not yet in the app you use | built, waiting for review |
+| G3 | Graph Canvas, step 3 of 7: Around it. Click a picture, round, decision or topic-less thing and the Graph shows it in the middle with what it touches in a ring and what those touch in an outer ring, pictures as thumbnails (locked and chosen first, big rounds show 30 and say how many are left out). Click any neighbour to re-centre, "Whole board" or Esc goes back, topic click filters. Test copy only | built, waiting for review |
 
 ## Run the app
 
