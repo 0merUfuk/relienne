@@ -169,6 +169,19 @@ enum ClickCheck {
                 let wanted = w.dropFirst().joined(separator: " ")
                 model.graphHover = model.graph.nodes.first(where: { $0.title.hasPrefix(wanted) || $0.id == wanted })?.id
             case "unhover": model.graphHover = nil
+            case "size": window.setContentSize(NSSize(width: Double(w[1]) ?? 1440, height: Double(w[2]) ?? 885))
+            case "canvas-size": print("canvasSize", model.canvasSize, "around frame", model.aroundFrame, "view", model.canvasView, "override", model.aroundOverride != nil)
+            case "bench":
+                func ms(_ f: () -> Void) -> Double { let t = ContinuousClock.now; f(); let d = ContinuousClock.now - t; return Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15 }
+                let g = model.graph
+                print("bench nodes \(g.nodes.count) edges \(g.edges.count)")
+                print("bench build graph ms", ms { _ = BoardGraph(items: Array(model.library.all.values), links: model.workspace?.links() ?? []) })
+                print("bench overview layout ms", ms { _ = GraphLayout.compute(g, previous: [:]) })
+                var worst = 0.0, worstID = ""
+                for n in g.nodes where n.kind != .picture { let t = ms { _ = AroundLayout.compute(g, centre: n.id, width: 1500, height: 800) }; if t > worst { worst = t; worstID = n.id } }
+                print("bench around worst ms", worst, worstID)
+                print("bench outline all ms", ms { _ = OutlineLayout.compute(g, topic: nil) })
+                print("bench outline topic ms", ms { _ = OutlineLayout.compute(g, topic: "Platform") })
             case "join":
                 // join <from title or id> | <to title or id>: what finishing a drag from one dot onto another does
                 let ends = w.dropFirst().joined(separator: " ").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }

@@ -78,17 +78,20 @@ struct GraphScreen: View {
                         .allowsHitTesting(false)
                     Button { model.stepBack() } label: {
                         Label(model.selection != nil && model.topic != nil ? "Back to \(model.topic ?? "")" : "Whole board", systemImage: "chevron.left")
+                            .labelStyle(BackLabel(iconOnly: proxy.size.width < 700))
                             .font(.system(size: 12.5, weight: .semibold))
                     }
-                    .buttonStyle(.plain).padding(.horizontal, 14).frame(height: 32)
+                    .buttonStyle(.plain).padding(.horizontal, proxy.size.width < 700 ? 10 : 14).frame(height: 32)
                     .glassEffect(.regular.interactive(), in: Capsule())
                     .padding(14)
                     .help("Back to the whole board (Esc)")
                 }
                 if rubber != nil || model.graphLinkBox != nil { joinPreview(in: proxy.size) }
                 if let box = model.graphLinkBox, let a = model.graphScreen(box.from), let b = model.graphScreen(box.to) {
+                    // Beside the dot you dropped on, so the two pictures stay in sight.
+                    let right = b.x + 80 + 236 < proxy.size.width || b.x < proxy.size.width / 2
                     GraphLinkForm(box: box)
-                        .position(x: min(max((a.x + b.x) / 2, 140), proxy.size.width - 140), y: min(max((a.y + b.y) / 2 + 120, 150), proxy.size.height - 190))
+                        .position(x: min(max(right ? b.x + 80 + 118 : b.x - 80 - 118, 130), proxy.size.width - 130), y: min(max(b.y, 130), proxy.size.height - 150))
                 }
                 if let toast = model.graphToast {
                     HStack(spacing: 12) {
@@ -115,7 +118,7 @@ struct GraphScreen: View {
                 .padding(14)
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topTrailing)
                 HStack(alignment: .bottom) {
-                    Legend()
+                    if proxy.size.width > 560 { Legend() }
                     Spacer(minLength: 12)
                     ZoomControl()
                 }
@@ -462,6 +465,14 @@ private struct Tooltip: View {
     }
 }
 
+/// The back button's words, or just its arrow when the window is narrow and the look picker needs the room.
+private struct BackLabel: LabelStyle {
+    var iconOnly: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if iconOnly { configuration.icon } else { HStack(spacing: 6) { configuration.icon; configuration.title } }
+    }
+}
+
 private struct Legend: View {
     var body: some View {
         HStack(spacing: 14) {
@@ -470,7 +481,7 @@ private struct Legend: View {
             item(Circle().strokeBorder(.primary.opacity(0.7), lineWidth: 1.2).frame(width: 9, height: 9), "round")
             item(RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.3)).overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.accent)).frame(width: 9, height: 9), "topic")
         }
-        .font(.system(size: 11.5)).foregroundStyle(.secondary)
+        .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
         .padding(.horizontal, 14).frame(height: 32)
         .glassEffect(.regular, in: Capsule())
     }
