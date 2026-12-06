@@ -183,3 +183,39 @@ import Testing
         #expect(AroundLayout.compute(g, centre: "nothing", width: 900, height: 600) == nil)
     }
 }
+
+@Suite struct BoardOutline {
+    func rec(_ id: String, _ type: String, status: String? = nil, topic: String? = nil, extra: Fields = [:]) -> Record {
+        var f: Fields = ["id": .string(id), "type": .string(type), "title": .string(id)]
+        if let status { f["status"] = .string(status) }
+        if let topic { f["topic"] = .string(topic) }
+        f.merge(extra) { $1 }
+        return Record(f)
+    }
+    func board() -> BoardGraph {
+        var items = [rec("iter-01", "iteration")]
+        for i in 0..<10 { items.append(rec("art-\(i)", "art", status: i == 3 ? "locked" : "candidate", extra: ["iteration": "iter-01"])) }
+        items.append(rec("d-a", "decision", topic: "Tower", extra: ["art": .array((0..<10).map { JSONValue.string("art-\($0)") })]))
+        for i in 0..<7 { items.append(rec("d-empty-\(i)", "decision", topic: "Tower")) }
+        items.append(rec("d-b", "decision", status: "locked", topic: "Platform"))
+        return BoardGraph(items: items, links: [])
+    }
+    @Test func aTopicListsItsDecisionsWithPicturesFirstAndAtMostEightPicturesEach() {
+        let o = OutlineLayout.compute(board(), topic: "Tower")
+        #expect(o.topics == 1)
+        let rows = o.spots.filter { $0.id.hasPrefix("d-") }.sorted { $0.y < $1.y }
+        #expect(rows.first?.id == "d-a" && rows.count == 8)
+        #expect(o.spots.filter { $0.id.hasPrefix("art-") }.count == 8)
+        // The locked picture is among the eight even though it is not first by name.
+        #expect(o.spots.contains { $0.id == "art-3" })
+        #expect(o.captions.first?.text == "Round 1")
+        #expect(Set(o.spots.map(\.id)).count == o.spots.count)
+    }
+    @Test func allTopicsShowAFewRowsEachAndSayHowManyMoreThereAre() {
+        let o = OutlineLayout.compute(board(), topic: nil)
+        #expect(o.topics == 2)
+        #expect(o.spots.filter { $0.id.hasPrefix("d-") && $0.id != "d-b" }.count == 5)
+        #expect(o.captions.contains { $0.text.hasPrefix("+ 3 more decisions") })
+        #expect(o.height > 0 && o.edges.allSatisfy { e in o.spots.contains { $0.id == e.from } && o.spots.contains { $0.id == e.to } })
+    }
+}

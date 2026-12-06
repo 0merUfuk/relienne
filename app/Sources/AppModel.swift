@@ -27,7 +27,7 @@ final class AppModel {
     /// Pictures whose original can't be found right now.
     private(set) var moved: Set<String> = []
 
-    var sidebar: SidebarChoice? = .everything { didSet { openRound = nil } }
+    var sidebar: SidebarChoice? = .everything { didSet { openRound = nil; if sidebar != oldValue { aroundOverride = nil } } }
     var kind: ViewKind = .library
     var canvasMode: CanvasMode = .graph
     // The graph. See AppModel+Graph.swift.
@@ -39,6 +39,7 @@ final class AppModel {
     /// Pan and zoom the owner did inside Around it. Cleared whenever the middle thing changes.
     var aroundOverride: CanvasView?
     @ObservationIgnored var aroundCache: (key: String, layout: AroundLayout?)?
+    @ObservationIgnored var outlineCache: (key: String, layout: OutlineLayout?)?
     var arranging = false
     var graphRoundSize: [String: Int] = [:]
     @ObservationIgnored var graphSignature = 0

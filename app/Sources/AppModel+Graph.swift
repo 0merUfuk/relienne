@@ -47,22 +47,51 @@ extension AppModel {
         return layout
     }
     var inAround: Bool { aroundLayout != nil }
+
+    /// Outline: with a topic chosen and nothing selected, that topic's decisions and their pictures in tidy rows.
+    var outlineLayout: OutlineLayout? {
+        guard inGraph, aroundLayout == nil, let topic, canvasSize.width > 0 else { return nil }
+        let key = "\(topic)|\(graphSignature)"
+        if let c = outlineCache, c.key == key { return c.layout }
+        let layout = OutlineLayout.compute(graph, topic: topic)
+        outlineCache = (key, layout)
+        return layout
+    }
+    var inOutline: Bool { outlineLayout != nil }
+    var outlineHome: CanvasView {
+        guard let o = outlineLayout else { return CanvasView() }
+        let z = min(1, max(canvasSize.width - 40, 100) / o.width)
+        return CanvasView(zoom: z, offset: CGSize(width: max(20, (canvasSize.width - o.width * z) / 2), height: 56))
+    }
+
+    /// Whatever arrangement is showing instead of the whole-board constellation, if any.
+    var webLook: WebLook? {
+        if let a = aroundLayout { return WebLook(id: "around:\(a.centre)", spots: a.spots, edges: a.edges, captions: [], hidden: a.hidden, outline: false) }
+        if let o = outlineLayout { return WebLook(id: "outline:\(topic ?? "")", spots: o.spots, edges: o.edges, captions: o.captions, hidden: 0, outline: true) }
+        return nil
+    }
+
+    /// Esc and the back button: first the selection, then the topic.
+    func stepBack() {
+        if selection != nil { selection = nil; marked = [] }
+        else if topic != nil { sidebar = .everything }
+    }
     /// Room for the arrangement: the window less the strip at the bottom for the key and zoom, and the bar at the top.
     var aroundFrame: CGSize { CGSize(width: canvasSize.width, height: max(canvasSize.height - 130, 200)) }
     var aroundHome: CanvasView { CanvasView(zoom: 1, offset: CGSize(width: 0, height: 50)) }
 
     /// Where a dot is in the window, whichever look is showing. Nil if it isn't shown.
     func graphScreen(_ id: String) -> CGPoint? {
-        if let layout = aroundLayout { return layout.spot(id).map { canvasView.screen(CGPoint(x: $0.x, y: $0.y)) } }
+        if let look = webLook { return look.spots.first { $0.id == id }.map { canvasView.screen(CGPoint(x: $0.x, y: $0.y)) } }
         return graphPoint(id).map(canvasView.screen)
     }
 
     /// The thing under a point in the window, if any.
     func graphNode(at point: CGPoint) -> String? {
-        if let layout = aroundLayout {
+        if let look = webLook {
             let view = canvasView
             var best: (id: String, area: Double)?
-            for s in layout.spots {
+            for s in look.spots {
                 let c = view.screen(CGPoint(x: s.x, y: s.y)), w = max(s.width * view.zoom, 14), h = max(s.size * view.zoom, 14)
                 guard abs(point.x - c.x) <= w / 2, abs(point.y - c.y) <= h / 2 else { continue }
                 if best == nil || w * h < best!.area { best = (s.id, w * h) }
@@ -110,6 +139,17 @@ extension AppModel {
         }
         return out
     }
+}
+
+/// One arrangement of part of the board, in canvas points: what to draw and where.
+struct WebLook {
+    var id: String
+    var spots: [AroundLayout.Spot]
+    var edges: [BoardGraph.Edge]
+    var captions: [OutlineLayout.Caption]
+    var hidden: Int
+    /// Lines drawn as curves and decisions in bigger type.
+    var outline: Bool
 }
 
 /// How the dots look. One place, so the picture and the hit test agree.

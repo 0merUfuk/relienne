@@ -14,8 +14,8 @@ struct GraphScreen: View {
             ZStack(alignment: .topLeading) {
                 Canvas { context, size in draw(context, size) }
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                    .opacity(model.inAround ? 0 : 1)
-                    .animation(.smooth(duration: 0.35), value: model.inAround)
+                    .opacity(model.webLook == nil ? 1 : 0)
+                    .animation(.smooth(duration: 0.35), value: model.webLook == nil)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0)
                         .onChanged { value in
@@ -50,19 +50,20 @@ struct GraphScreen: View {
                         Text("Arranging the board…").font(Theme.fact).foregroundStyle(.secondary)
                     }.frame(width: proxy.size.width, height: proxy.size.height)
                 }
-                if let layout = model.aroundLayout {
-                    AroundScene(layout: layout, view: model.canvasView)
+                if let look = model.webLook {
+                    AroundScene(look: look, view: model.canvasView)
                         .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                         .allowsHitTesting(false)
-                    Button { model.selection = nil } label: {
-                        Label("Whole board", systemImage: "chevron.left").font(.system(size: 12.5, weight: .semibold))
+                    Button { model.stepBack() } label: {
+                        Label(model.selection != nil && model.topic != nil ? "Back to \(model.topic ?? "")" : "Whole board", systemImage: "chevron.left")
+                            .font(.system(size: 12.5, weight: .semibold))
                     }
                     .buttonStyle(.plain).padding(.horizontal, 14).frame(height: 32)
                     .glassEffect(.regular.interactive(), in: Capsule())
                     .padding(14)
                     .help("Back to the whole board (Esc)")
                 }
-                if let id = model.graphHover, id != model.selection || !model.inAround, let node = model.graph.node(id), let p = model.graphScreen(id) {
+                if let id = model.graphHover, id != model.selection || model.webLook == nil, let node = model.graph.node(id), let p = model.graphScreen(id) {
                     Tooltip(node: node, size: model.graphRoundSize[id] ?? 0)
                         .position(tooltipPosition(p, in: proxy.size))
                         .allowsHitTesting(false)
@@ -89,7 +90,7 @@ struct GraphScreen: View {
         }
         .focusable().focused($focused).focusEffectDisabled()
         .onAppear { focused = true; model.fitGraph() }
-        .onKeyPress(.escape) { model.selection = nil; model.graphHover = nil; return .handled }
+        .onKeyPress(.escape) { model.stepBack(); model.graphHover = nil; return .handled }
     }
 
     private func tooltipPosition(_ screen: CGPoint, in size: CGSize) -> CGPoint {
@@ -181,17 +182,22 @@ struct GraphScreen: View {
 /// Around it: the middle thing, what it touches in a ring, and what those touch in an outer ring. Pictures show as pictures.
 private struct AroundScene: View {
     @Environment(AppModel.self) private var model
-    let layout: AroundLayout
+    let look: WebLook
     let view: CanvasView
 
     var body: some View {
+        let byID = Dictionary(look.spots.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         ZStack(alignment: .topLeading) {
             Canvas { context, _ in
-                for e in layout.edges {
-                    guard let a = layout.spot(e.from), let b = layout.spot(e.to) else { continue }
+                for e in look.edges {
+                    guard let a = byID[e.from], let b = byID[e.to] else { continue }
                     var path = Path()
-                    path.move(to: view.screen(CGPoint(x: a.x, y: a.y)))
-                    path.addLine(to: view.screen(CGPoint(x: b.x, y: b.y)))
+                    let pa = view.screen(CGPoint(x: a.x, y: a.y)), pb = view.screen(CGPoint(x: b.x, y: b.y))
+                    path.move(to: pa)
+                    if look.outline {
+                        let mid = (pa.x + pb.x) / 2
+                        path.addCurve(to: pb, control1: CGPoint(x: mid, y: pa.y), control2: CGPoint(x: mid, y: pb.y))
+                    } else { path.addLine(to: pb) }
                     let ring2 = a.ring == 2 || b.ring == 2
                     switch e.kind {
                     case .decided: context.stroke(path, with: .color(Theme.accent.opacity(0.85)), lineWidth: 1.6)
@@ -202,20 +208,24 @@ private struct AroundScene: View {
                     }
                 }
             }
-            ForEach(layout.spots, id: \.id) { spot in
+            ForEach(look.captions.indices, id: \.self) { i in
+                let c = look.captions[i], p = view.screen(CGPoint(x: c.x, y: c.y))
+                Text(c.text).font(Theme.fact).foregroundStyle(.secondary).frame(width: 520, alignment: .leading).position(x: p.x + 260, y: p.y)
+            }
+            ForEach(look.spots, id: \.id) { spot in
                 if let node = model.graph.node(spot.id) {
-                    AroundNode(node: node, spot: spot, zoom: view.zoom, hovering: model.graphHover == spot.id)
+                    AroundNode(node: node, spot: spot, zoom: view.zoom, hovering: model.graphHover == spot.id, outline: look.outline)
                         .position(view.screen(CGPoint(x: spot.x, y: spot.y)))
                         .transition(.scale(scale: 0.2).combined(with: .opacity))
                 }
             }
-            if layout.hidden > 0 {
-                Text("+ \(layout.hidden) more pictures not shown")
+            if look.hidden > 0 {
+                Text("+ \(look.hidden) more pictures not shown")
                     .font(Theme.fact).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).position(x: model.canvasSize.width / 2, y: model.canvasSize.height - 84)
             }
         }
-        .animation(.smooth(duration: 0.4), value: layout.centre)
+        .animation(.smooth(duration: 0.4), value: look.id)
     }
 }
 
@@ -225,9 +235,10 @@ private struct AroundNode: View {
     let spot: AroundLayout.Spot
     let zoom: Double
     let hovering: Bool
+    var outline = false
 
     var body: some View {
-        let w = spot.width * zoom, h = spot.size * zoom
+        let w = spot.width * zoom, h = spot.size * zoom, ts = max(0.55, min(zoom, 1.5))
         Group {
             switch node.kind {
             case .picture: picture(side: h)
@@ -237,14 +248,14 @@ private struct AroundNode: View {
                     .frame(width: h, height: h)
                     .background(Circle().fill(Theme.wall)).overlay(Circle().strokeBorder(.primary.opacity(0.7), lineWidth: 1.2))
             case .decision:
-                Text(node.title.replacingOccurrences(of: "\n", with: " ")).font(.system(size: spot.ring == 0 ? 14 : 11.5, weight: node.status == .locked ? .bold : .medium))
-                    .foregroundStyle(Theme.accentText).lineLimit(1).truncationMode(.tail).padding(.horizontal, 10)
-                    .frame(width: w, height: max(h, 26))
+                Text(node.title.replacingOccurrences(of: "\n", with: " ")).font(.system(size: (spot.ring == 0 ? 14 : outline ? 13 : 11.5) * ts, weight: node.status == .locked ? .bold : .medium))
+                    .foregroundStyle(Theme.accentText).lineLimit(1).truncationMode(.tail).padding(.horizontal, 10 * ts)
+                    .frame(width: w, height: max(h, 26 * ts))
                     .background(Capsule().fill(Theme.accent.opacity(0.22))).background(Capsule().fill(Theme.wall))
                     .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: node.status == .locked ? 2 : 1))
             case .topic:
-                Text(node.title).font(.system(size: 13, weight: .bold)).foregroundStyle(.primary).lineLimit(1).padding(.horizontal, 10)
-                    .frame(width: w, height: max(h, 28))
+                Text(node.title).font(.system(size: 13 * ts, weight: .bold)).foregroundStyle(.primary).lineLimit(1).padding(.horizontal, 10 * ts)
+                    .frame(width: w, height: max(h, 28 * ts))
                     .background(RoundedRectangle(cornerRadius: 8).fill(Theme.accent.opacity(0.28))).background(RoundedRectangle(cornerRadius: 8).fill(Theme.wall))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.accent, lineWidth: 1.4))
             case .note:
