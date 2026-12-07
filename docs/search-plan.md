@@ -1,6 +1,6 @@
 # Finding pictures: typing and purpose (2026-12-07)
 
-**Status: all of A1–B5 built and installed on 2026-12-07; waiting for the owner's review.** The owner approved running the whole plan ("Just complete all the steps"), so there were no per-step asks.
+**Status: all of A1–B5 built and installed on 2026-12-07. The owner reviewed the sorting and said to keep it.** The approaches stay marked suggested until the owner confirms them. The owner approved running the whole plan ("Just complete all the steps"), so there were no per-step asks.
 
 Where the build differs from the plan below:
 - **B1:** no separate preview page. All pictures (not only Tools) were sorted directly, into 55 approaches under 8 jobs. Three jobs are new: Know the tower, Meet the cleaners, Use the menus.
