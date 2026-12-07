@@ -8,11 +8,23 @@ public struct Library: Sendable {
     /// Pictures that some decision is about. They appear through that decision, not twice.
     private var covered: Set<String> = []
     private let live: [Record]
+    /// Every picture still on the board, and its versions gathered up.
+    public private(set) var pictureRecords: [Record] = []
+    private(set) var versionGroups: [String: [Record]] = [:]
 
     public init(_ records: [Record] = []) {
         live = records.filter { !$0.isArchived }
         all = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for d in live where d.type == .decision { covered.formUnion(Self.artIDs(d)) }
+        pictureRecords = live.filter { $0.type == .art }
+        versionGroups = Dictionary(grouping: pictureRecords, by: versionKey).mapValues { $0.sorted(by: Self.comesFirst) }
+    }
+
+    private static func comesFirst(_ a: Record, _ b: Record) -> Bool {
+        func rank(_ r: Record) -> Int { r.status == .locked ? 0 : r.status == .chosen ? 1 : r.status == .superseded ? 3 : 2 }
+        if rank(a) != rank(b) { return rank(a) < rank(b) }
+        let (m, n) = (Search.version(a.title), Search.version(b.title))
+        return m != n ? m > n : a.id < b.id
     }
 
     public static func artIDs(_ r: Record) -> [String] { r["art"]?.arrayValue?.compactMap(\.stringValue) ?? [] }
@@ -25,10 +37,7 @@ public struct Library: Sendable {
 
     private func matches(_ r: Record, topic: String?, search: String) -> Bool {
         if let topic, (r.topic ?? "Other") != topic { return false }
-        let q = search.trimmingCharacters(in: .whitespaces)
-        if q.isEmpty { return true }
-        return [r.title, r["quote"]?.stringValue, r["iteration"]?.stringValue, r["text"]?.stringValue, r["source"]?.objectValue?["text"]?.stringValue]
-            .compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(q) }
+        return Search.matches(r, Search.words(search))
     }
 
     /// Locked and chosen: every decision, plus decided pictures that no decision mentions.
@@ -54,12 +63,13 @@ public struct Library: Sendable {
             .sorted { number($0) != number($1) ? number($0) > number($1) : $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
-    /// Rounds, newest first. A search also matches the titles of a round's pictures.
+    /// Rounds, newest first. A search also matches a round's pictures.
     public func rounds(topic: String? = nil, search: String = "") -> [Record] {
         live.filter { r in
             guard r.type == .iteration else { return false }
             if matches(r, topic: topic, search: search) { return true }
-            return !search.isEmpty && (topic == nil || r.topic == topic) && pictures(of: r).contains { $0.title.localizedCaseInsensitiveContains(search) }
+            let words = Search.words(search)
+            return !words.isEmpty && (topic == nil || r.topic == topic) && pictures(of: r).contains { Search.matches($0, words) }
         }
         .sorted { number($0) > number($1) }
     }

@@ -19,8 +19,7 @@ extension Workspace {
             if let t = q.type, r.type != t { return false }
             if let t = q.topic, r.topic?.caseInsensitiveCompare(t) != .orderedSame { return false }
             if let s = q.status, r.status != s { return false }
-            if let text = q.text, ![r.title, r["text"]?.stringValue, r["quote"]?.stringValue, r["iteration"]?.stringValue]
-                .compactMap({ $0 }).contains(where: { $0.localizedCaseInsensitiveContains(text) }) { return false }
+            if let text = q.text, !Search.matches(r, Search.words(text)) { return false }
             return true
         }
         .sorted { ($0["updated"]?.stringValue ?? "", $0.id) > ($1["updated"]?.stringValue ?? "", $1.id) }

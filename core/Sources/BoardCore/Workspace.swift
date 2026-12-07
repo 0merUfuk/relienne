@@ -7,6 +7,8 @@ public struct Settings: Sendable, Equatable {
     public var sessionsMayLock: Bool
     /// Whether sessions may add "Needs You" items.
     public var sessionsMayAsk: Bool = true
+    /// The jobs approaches are grouped under, in the order to show them.
+    public var jobs: [String] = []
 }
 
 /// The only code that writes a board. The app, the command line and any future plug-in all go through it.
@@ -20,7 +22,7 @@ public final class Workspace: Sendable {
     public static func create(at url: URL, game: String, sourceRoots: [String] = []) throws -> Workspace {
         let fm = FileManager.default
         guard !fm.fileExists(atPath: url.appendingPathComponent("manifest.json").path) else { throw CoreError.alreadyExists(url.path) }
-        for dir in ["items", "links", "boards", "activity", "thumbs", "keep", ".locks"] {
+        for dir in ["items", "links", "boards", "purposes", "activity", "thumbs", "keep", ".locks"] {
             try fm.createDirectory(at: url.appendingPathComponent(dir), withIntermediateDirectories: true)
         }
         // If someone versions a board with git, two histories of the log are both kept, and locks are ignored.
@@ -45,7 +47,8 @@ public final class Workspace: Sendable {
         else { throw CoreError.corrupt("manifest.json") }
         guard format <= Product.formatVersion else { throw CoreError.unsupportedFormat(format) }
         return Settings(game: game, sourceRoots: m["sourceRoots"]?.arrayValue?.compactMap(\.stringValue) ?? [],
-                        sessionsMayLock: m["sessionsMayLock"]?.boolValue ?? false, sessionsMayAsk: m["sessionsMayAsk"]?.boolValue ?? true)
+                        sessionsMayLock: m["sessionsMayLock"]?.boolValue ?? false, sessionsMayAsk: m["sessionsMayAsk"]?.boolValue ?? true,
+                        jobs: m["jobs"]?.arrayValue?.compactMap(\.stringValue) ?? [])
     }
 
     public func setSessionsMayAsk(_ allowed: Bool, by actor: Actor) throws {
@@ -62,11 +65,19 @@ public final class Workspace: Sendable {
         }
     }
 
+    /// The order jobs are shown in. A name that no approach uses is simply not shown.
+    public func setJobs(_ jobs: [String]) throws {
+        try Disk.locked(lockURL("manifest")) {
+            var s = try settings(); s.jobs = jobs; try writeManifest(s)
+        }
+    }
+
     private func writeManifest(_ s: Settings) throws {
         // Fields this version doesn't know are kept, as in every other record.
         var m = (try? JSONDecoder().decode(Fields.self, from: Data(contentsOf: url.appendingPathComponent("manifest.json")))) ?? [:]
         m.merge(["format": .int(Product.formatVersion), "game": .string(s.game), "sourceRoots": .array(s.sourceRoots.map { .string($0) }),
                  "sessionsMayLock": .bool(s.sessionsMayLock), "sessionsMayAsk": .bool(s.sessionsMayAsk)]) { $1 }
+        if !s.jobs.isEmpty { m["jobs"] = .array(s.jobs.map { .string($0) }) }
         try Disk.replace(url.appendingPathComponent("manifest.json"), with: JSONValue.encoder(pretty: true).encode(m))
     }
 
@@ -126,6 +137,7 @@ public final class Workspace: Sendable {
                 throw CoreError.notAllowed("sessions may not add Needs You items; the owner has turned that off")
             }
             if ref.kind == .item { next = try applyDecisionRules(old: old, new: next, actor: actor, ownerSaid: said, at: now) }
+            if ref.kind == .purpose { next = try applyConfirmRules(old: old, new: next, actor: actor, ownerSaid: said, at: now) }
 
             // Logged before the file is replaced: if we're interrupted, the old value is never lost.
             let entry = ActivityEntry(entry: Self.newID("a"), at: now, role: actor.role.rawValue, actor: actor.name, action: action,
@@ -157,6 +169,22 @@ public final class Workspace: Sendable {
         }
         // Locked pictures get a protected copy, including any picture added to something already locked.
         if new.status == .locked { try keepOriginals(of: new) }
+        return out
+    }
+
+    /// A session suggests approaches. Confirming one, or changing one the owner confirmed, needs the owner's words.
+    private func applyConfirmRules(old: Record?, new: Record, actor: Actor, ownerSaid: String?, at: String) throws -> Record {
+        var out = new
+        if actor.role == .session, ownerSaid == nil, new.status == .chosen || old?.status == .chosen {
+            throw CoreError.notAllowed("only the owner confirms an approach; to change \(new.id), quote the owner's own words (ownerSaid)")
+        }
+        if old?.status != new.status, let status = new.status {
+            var d: Fields = ["status": .string(status.rawValue), "role": .string(actor.role.rawValue), "by": .string(actor.name), "at": .string(at)]
+            if let ownerSaid { d["ownerSaid"] = .string(ownerSaid) }
+            out.fields["decision"] = .object(d)
+        } else {
+            out.fields["decision"] = old?["decision"]
+        }
         return out
     }
 

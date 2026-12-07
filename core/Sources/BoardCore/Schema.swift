@@ -45,6 +45,14 @@ public enum Schema {
             .init("label", .string, required: true, "built from, variant of, replaces…"),
         ]
         case .board: common + [.init("title", .string, required: true, "canvas name")]
+        case .purpose: common + [
+            .init("title", .string, required: true, "the approach, e.g. Wet the glass"),
+            .init("job", .string, required: true, "what it does for the player"),
+            .init("topic", .string, "the part of the game"),
+            .init("art", .stringList, required: true, "picture ids"),
+            .init("status", .string, required: true, allowed: ["candidate", "chosen"], "candidate: suggested; chosen: confirmed by the owner"),
+            .init("decision", .object, "who confirmed it, when, with which words"),
+        ]
         case .placement: common + [
             .init("item", .string, required: true, "item id (equals the placement id)"),
             .init("x", .number, required: true, "canvas points"),

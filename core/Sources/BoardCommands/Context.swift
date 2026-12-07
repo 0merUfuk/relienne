@@ -19,6 +19,7 @@ struct Context {
         case "get": return try get(a)
         case "boards": return try boards(a)
         case "graph": return try graph(a)
+        case "purpose": return try purpose(a)
         case "activity": return try activity(a)
         case "check": return try check(a)
         case "add": return try add(a)

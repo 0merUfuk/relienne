@@ -35,6 +35,15 @@ enum Help {
       canvas board new <name>
       canvas place <id> --board <canvas> [--x n --y n]   canvas unplace <id> --board <canvas>
       canvas undo <entry-id>
+
+    PURPOSE (find a picture by what it's for: job → part → approach → pictures)
+      canvas purpose                                     the tree, and how many pictures aren't sorted
+      canvas purpose add <approach> --job <job> [--part topic] [--art id,id] [--id id]
+      canvas purpose put <id> --art id,id                canvas purpose take <id> --art id,id
+      canvas purpose edit <id> --if-rev n [--title t] [--job j] [--part p]
+      canvas purpose confirm <id> --if-rev n --owner-said words     only the owner confirms
+      canvas purpose archive <id> --if-rev n             canvas purpose jobs <job>…   the order they're shown in
+      What you add is a suggestion. Changing an approach the owner confirmed needs their words too.
       canvas apply <changes.json> [--dry-run]            a JSON list of commands; stops at the first problem
 
     WHICH BOARD

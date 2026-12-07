@@ -194,3 +194,22 @@ struct Shell {
         #expect(Command.run(["find", "--game", "Test Game"], environment: [:], boardsFolder: s.folder).code == 0)
     }
 }
+
+@Suite struct Purposes {
+    @Test func aSessionSuggestsAndOnlyTheOwnersWordsConfirm() throws {
+        let shell = try Shell()
+        let picture = try shell.picture("squeegee")
+        let added = try shell.json(shell.run("add", "art", picture.path, "--json"))
+        let art = try #require(added["item"]?.objectValue?["id"]?.stringValue)
+        #expect(shell.run("purpose", "add", "Pull it dry", "--job", "Do the work", "--part", "Tools", "--art", art, "--id", "use-dry").code == 0)
+        #expect(shell.run("purpose", "jobs", "Do the work").code == 0)
+        let tree = shell.run("purpose")
+        #expect(tree.output.contains("Pull it dry"))
+        #expect(tree.output.contains("not sorted yet: 0"))
+        #expect(shell.run("purpose", "confirm", "use-dry", "--if-rev", "1").code == 1)
+        #expect(shell.run("purpose", "confirm", "use-dry", "--if-rev", "1", "--owner-said", "yes, that one").code == 0)
+        #expect(shell.run("purpose", "take", "use-dry", "--art", art).code == 1)
+        #expect(shell.run("purpose", "edit", "use-dry", "--if-rev", "1", "--title", "x", "--owner-said", "rename").code == 3)
+        #expect(shell.run("check").code == 0)
+    }
+}

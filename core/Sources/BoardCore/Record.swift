@@ -1,7 +1,7 @@
 import Foundation
 
 public enum RecordKind: String, Sendable, CaseIterable, Codable {
-    case item, link, board, placement, frame
+    case item, link, board, placement, frame, purpose
 }
 
 public enum ItemType: String, Sendable, CaseIterable {

@@ -17,7 +17,7 @@ extension Workspace {
         _ = try settings()
 
         var all: [String: Record] = [:]
-        for folder in ["items", "links", "boards"] {
+        for folder in ["items", "links", "boards", "purposes"] {
             for ref in records(under: folder) {
                 do {
                     guard let r = try readIfPresent(ref) else { continue }
@@ -34,6 +34,10 @@ extension Workspace {
             case .link:
                 for key in ["from", "to"] where all["items/\(r[key]?.stringValue ?? "").json"] == nil {
                     report(.error, path, "\"\(key)\" points to something that doesn't exist")
+                }
+            case .purpose:
+                for art in Library.artIDs(r) where all["items/\(art).json"] == nil {
+                    report(.error, path, "it lists \(art), which doesn't exist")
                 }
             case .placement(let board, let itemID):
                 if all["boards/\(board)/board.json"] == nil { report(.error, path, "its canvas doesn't exist") }
