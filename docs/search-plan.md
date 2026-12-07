@@ -1,6 +1,12 @@
-# Finding pictures: typing and purpose (plan, 2026-12-07)
+# Finding pictures: typing and purpose (2026-12-07)
 
-**Status: plan only. Nothing here is built. Each step needs the owner's yes.**
+**Status: all of A1–B5 built and installed on 2026-12-07; waiting for the owner's review.** The owner approved running the whole plan ("Just complete all the steps"), so there were no per-step asks.
+
+Where the build differs from the plan below:
+- **B1:** no separate preview page. All pictures (not only Tools) were sorted directly, into 55 approaches under 8 jobs. Three jobs are new: Know the tower, Meet the cleaners, Use the menus.
+- **B5:** the sorting on the real board is **suggested**, not confirmed. Only the owner confirms.
+- Preview copies count as versions of their picture, and typing also lists pictures from rounds whose title matches.
+- Not tried with a real mouse: dragging a picture onto an approach, and the right-click menus.
 
 The owner tried five ways on real data and said they would use **purpose**, then asked for this plan with **typing** beside it. "Looks like this" and "Same round" become buttons on a picture.
 
@@ -35,7 +41,7 @@ One small file per approach, `purposes/<id>.json`: job, part (`topic`), name, pi
 - Matches the existing rule: one file per record, one writer, revision-checked, nothing deleted.
 - `candidate` means an agent suggested it; `chosen` means you confirmed it, which a session cannot do without your words.
 - Renaming an approach is one change. A picture can sit under several.
-- A new folder and no new item type, because older tools reject unknown types. That older tools ignore the folder is **not yet tested** (B2 tests it).
+- A new folder and no new item type, because older tools reject unknown types. Tested: the previously installed command checks and reads a board that has the folder.
 
 ## Order
 A1, A2, then B1 (cheap, and it tells us whether purpose is worth building), then A3 and B2–B5.

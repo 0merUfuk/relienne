@@ -20,6 +20,7 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 | G5 | Graph Canvas, step 5 of 7: the one small control at the top right of the Graph: Auto / Overview / Around it / Outline. Auto follows selection and topic (as in G3 and G4). The others force a look; Around it with nothing selected says what it needs; Outline by hand shows the chosen topic, else the selected thing's topic, else every topic. Esc steps back: selection, then topic, then back to Auto. Test copy only | built, waiting for review |
 | G6 | Graph Canvas, step 6 of 7: drag from one dot onto another to join them with an arrow. A small box asks for words (then, replaces, same light, better than, or type your own, or no label); the join shows as a dashed arrow with its words in Overview, Around it and Outline. Undo in the message below (or Cmd-Z) takes it back, redo brings it back; nothing is deleted. Joining the same pair the same way twice says "Already joined that way". Test copy only; real mouse drags not yet tried | built, waiting for review |
 | G7 | Graph Canvas, step 7 of 7: polish, speed and a real-window check. Join box now sits beside the dropped-on picture. Narrow window: back button shrinks to its arrow and the key hides, so nothing overlaps the Auto / Overview / Around it / Outline control. Speed on the full board (730 dots, release build): first Overview layout 0.19 s, relayout after a join 0.04 s, Around it and Outline about 1 ms. Checked with real mouse drags, real Undo click, real pan, real window shrink and grow, and light mode. Test copy only | built, waiting for review |
+| S | Finding pictures ([plan](docs/search-plan.md)): typing searches every picture, **Same Round** and **Looks Like This** on a picture, and a **Purpose** view (what it does for the player → part of the game → approach) you can confirm and correct. `canvas purpose` for agents. Installed with the real board sorted as suggestions | built 2026-12-07, waiting for review |
 
 ## Run the app
 
@@ -30,7 +31,7 @@ cd app && xcodegen generate && resource-guard run -- xcodebuild -project GameCan
 open "build/DerivedData/Build/Products/Debug/Game Canvas.app"
 ```
 
-The copy you use is `build/DerivedData/…/Game Canvas.app`. Don't rebuild into that folder while the app is open: build into `build/DerivedData-uitest` to test, then quit the app and copy the new one over it (it was switched this way on 2026-12-02). Since 2026-12-07 that copy is a **Release** build with the Graph (G1–G7), built into `build/DerivedData-release` and copied over: the Debug command above would replace it with a much slower graph. The app and board from before that install are in `build/backups/2026-12-07-before-graph/`.
+The copy you use is `build/DerivedData/…/Game Canvas.app`. Don't rebuild into that folder while the app is open: build into `build/DerivedData-uitest` to test, then quit the app and copy the new one over it (it was switched this way on 2026-12-02). Since 2026-12-07 that copy is a **Release** build with the Graph (G1–G7), built into `build/DerivedData-release` and copied over: the Debug command above would replace it with a much slower graph. The app and board from before that install are in `build/backups/2026-12-07-before-graph/`; the app, board and command from before the search and Purpose install are in `build/backups/2026-12-07-before-search/`.
 
 First run: pick a game, check what the importer found, press Import. The board is created in `~/Documents/Game Canvas/`. Game folders are only read.
 
@@ -91,6 +92,6 @@ cd core && resource-guard run -- swift run -c release board-stress
 ## Design
 
 - Look: **B · System** type (SF Pro, evenly spaced digits), Vermilion `#E8432A` light / `#FF5A3C` dark, native macOS.
-- Views over one set of data: **Library** (by topic, by date) and **Canvas** (freeform, with connections).
+- Views over one set of data: **Library** (by topic, by date), **Purpose** (job → part → approach → pictures) and **Canvas** (graph, and freeform layouts with connections).
 - Data and agent access: `docs/agent-architecture.md`.
 - Current screens: `design/walkthrough/` (renderer `design/native/Walkthrough.swift`). Other `design/` folders are earlier rounds; the HTML-drawn ones silently used Georgia and Helvetica.

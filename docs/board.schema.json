@@ -326,6 +326,78 @@
         "width"
       ],
       "type" : "object"
+    },
+    "purpose" : {
+      "additionalProperties" : true,
+      "properties" : {
+        "archived" : {
+          "description" : "hidden, never deleted",
+          "type" : "boolean"
+        },
+        "art" : {
+          "description" : "picture ids",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "created" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "decision" : {
+          "description" : "who confirmed it, when, with which words",
+          "type" : "object"
+        },
+        "format" : {
+          "description" : "format version",
+          "type" : "integer"
+        },
+        "id" : {
+          "description" : "lowercase letters, digits and hyphens",
+          "type" : "string"
+        },
+        "job" : {
+          "description" : "what it does for the player",
+          "type" : "string"
+        },
+        "rev" : {
+          "description" : "goes up by one on every change",
+          "type" : "integer"
+        },
+        "status" : {
+          "description" : "candidate: suggested; chosen: confirmed by the owner",
+          "enum" : [
+            "candidate",
+            "chosen"
+          ],
+          "type" : "string"
+        },
+        "title" : {
+          "description" : "the approach, e.g. Wet the glass",
+          "type" : "string"
+        },
+        "topic" : {
+          "description" : "the part of the game",
+          "type" : "string"
+        },
+        "updated" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "id",
+        "rev",
+        "format",
+        "created",
+        "updated",
+        "title",
+        "job",
+        "art",
+        "status"
+      ],
+      "type" : "object"
     }
   },
   "$schema" : "https://json-schema.org/draft/2020-12/schema",

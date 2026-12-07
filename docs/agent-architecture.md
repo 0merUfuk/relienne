@@ -9,6 +9,7 @@ One folder per game that macOS shows as a single file, e.g. `~/Documents/Game Ca
 manifest.json              format version, game name, folders where art may be found
 items/<id>.json            one per thing: art, decision, note, link, iteration
 links/<id>.json            a typed connection between two items
+purposes/<id>.json         one approach: job, part, name, picture ids; candidate = suggested, chosen = the owner confirmed it
 boards/<id>/board.json     a canvas
 boards/<id>/place/<item>.json   where one item sits on that canvas (x, y, width)
 activity/log.jsonl         append-only: who changed what, with the old value
