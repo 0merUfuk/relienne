@@ -30,7 +30,7 @@ cd app && xcodegen generate && resource-guard run -- xcodebuild -project GameCan
 open "build/DerivedData/Build/Products/Debug/Game Canvas.app"
 ```
 
-The copy you use is `build/DerivedData/…/Game Canvas.app`. Don't rebuild into that folder while the app is open: build into `build/DerivedData-uitest` to test, then quit the app and copy the new one over it (it was switched this way on 2026-12-02).
+The copy you use is `build/DerivedData/…/Game Canvas.app`. Don't rebuild into that folder while the app is open: build into `build/DerivedData-uitest` to test, then quit the app and copy the new one over it (it was switched this way on 2026-12-02). Since 2026-12-07 that copy is a **Release** build with the Graph (G1–G7), built into `build/DerivedData-release` and copied over: the Debug command above would replace it with a much slower graph. The app and board from before that install are in `build/backups/2026-12-07-before-graph/`.
 
 First run: pick a game, check what the importer found, press Import. The board is created in `~/Documents/Game Canvas/`. Game folders are only read.
 
