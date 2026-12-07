@@ -52,6 +52,7 @@ private struct Info: View {
                     }.padding(.top, 8)
                 }
             }
+            if record.type == .art { VersionStrip(art: record) }
             Text(record.title).font(.system(size: 20, weight: .bold)).padding(.top, 14).textSelection(.enabled)
             if record.type == .need {
                 Text("\(record["askedBy"]?.stringValue ?? "A session") is waiting on you").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accentText).padding(.top, 6)
@@ -80,6 +81,8 @@ private struct Info: View {
                 VStack(alignment: .leading, spacing: 8) { buttons(pictures) }
             }.controlSize(.small).padding(.top, 12)
 
+            if record.type == .art { UsedFor(art: record) }
+
             ConnectionList(record: record)
 
             if let text = record["text"]?.stringValue { note(record.type == .note ? "Note" : "Notes", text) }
@@ -91,8 +94,13 @@ private struct Info: View {
     }
 
     @ViewBuilder private func buttons(_ pictures: [Record]) -> some View {
-        if let round = roundID, model.library.all[round] != nil, model.openRound != round {
-            Button("Open \(round)") { model.kind = .library; model.mode = .date; model.openRound = round }.fixedSize()
+        if let art = pictures.first {
+            if let round = roundID, model.library.all[round] != nil, model.openRound != round {
+                Button("Same Round") { model.showRound(of: art) }.fixedSize().help("Everything made in \(round)")
+            }
+            Button("Looks Like This") { model.showLookAlikes(of: art) }.fixedSize()
+        } else if let round = roundID, model.library.all[round] != nil, model.openRound != round {
+            Button("Open \(round)") { model.kind = .library; model.openRound = round }.fixedSize()
         }
         if AppModel.webLink(record) != nil { Button("Decision Page ↗") { model.openPage() }.fixedSize() }
         if !pictures.isEmpty { Button("Show in Finder") { model.revealSelection() }.fixedSize() }
@@ -162,5 +170,59 @@ private struct ActivityList: View {
     private func when(_ iso: String) -> String {
         guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(iso) else { return iso }
         return date.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+/// The other versions of a picture, which the grids fold into one tile.
+private struct VersionStrip: View {
+    @Environment(AppModel.self) private var model
+    let art: Record
+
+    var body: some View {
+        let versions = model.library.versions(of: art).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        if versions.count > 1 {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(versions.count) versions").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(versions, id: \.id) { v in
+                            FilePicture(url: model.workspace?.thumbnailURL(of: v), side: 200).frame(width: 60, height: 38)
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                .overlay { if v.id == art.id { RoundedRectangle(cornerRadius: 7).stroke(Theme.accent, lineWidth: 2).padding(-3) } }
+                                .onTapGesture { model.selection = v.id }.help(v.title)
+                        }
+                    }.padding(4)
+                }
+            }.padding(.top, 8)
+        }
+    }
+}
+
+/// Reading from a picture up to what it's for.
+private struct UsedFor: View {
+    @Environment(AppModel.self) private var model
+    let art: Record
+
+    var body: some View {
+        let paths = model.purposes.paths(containing: art)
+        if !model.purposes.approaches.isEmpty {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text("Used for").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                    Spacer()
+                    Menu { PurposeMoveItems(art: art) } label: { Image(systemName: "ellipsis.circle") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Change what this picture is for")
+                }
+                if paths.isEmpty { Text("Not sorted yet").font(.system(size: 11.5)).foregroundStyle(.secondary) }
+                ForEach(paths, id: \.id) { approach in
+                    Button { model.openPurpose(approach) } label: {
+                        Text("\(PurposeTree.job(approach) ?? "") → \(PurposeTree.part(approach)) → \(approach.title)")
+                            .font(.system(size: 12, weight: .medium)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonStyle(.plain).foregroundStyle(Theme.accentText)
+                }
+            }
+            .padding(11).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.top, 12)
+        }
     }
 }

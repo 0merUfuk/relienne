@@ -12,10 +12,14 @@ struct LibraryContent: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if let id = model.openRound, let round = model.library.all[id] {
                         RoundView(round: round)
+                    } else if let id = model.lookAlikeOf, let art = model.library.all[id] {
+                        LookAlikeView(art: art)
+                    } else if model.kind == .purpose {
+                        SearchView()
                     } else {
                         Picker("Arrange", selection: $model.mode) { ForEach(LibraryMode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                             .pickerStyle(.segmented).labelsHidden().fixedSize()
-                        if model.mode == .topic { TopicView() } else { DateView() }
+                        if model.mode == .date { DateView() } else if model.searching { SearchView() } else { TopicView() }
                     }
                 }
                 .padding(.horizontal, 24).padding(.top, 10).padding(.bottom, 30)
@@ -32,7 +36,11 @@ struct LibraryContent: View {
             .onKeyPress(.space) { model.toggleQuickLook(); return .handled }
             .onKeyPress(.leftArrow) { model.step(-1); return .handled }
             .onKeyPress(.rightArrow) { model.step(1); return .handled }
-            .onKeyPress(.escape) { if model.openRound != nil { model.openRound = nil; return .handled }; return .ignored }
+            .onKeyPress(.escape) {
+                if model.openRound != nil { model.openRound = nil; return .handled }
+                if model.lookAlikeOf != nil { model.lookAlikeOf = nil; return .handled }
+                return .ignored
+            }
         }
     }
 }
@@ -55,18 +63,18 @@ struct TopicView: View {
     var body: some View {
         let topics = model.topic.map { [$0] } ?? model.library.topics().map(\.name)
         let sections = topics.map { name in
-            (name: name, decided: model.library.decided(topic: name, search: model.search),
-             candidates: model.showCandidates ? model.library.candidates(topic: name, search: model.search) : [])
+            (name: name, decided: model.library.decided(topic: name),
+             candidates: model.showCandidates ? model.library.candidates(topic: name) : [])
         }.filter { !$0.decided.isEmpty || !$0.candidates.isEmpty }
 
         // What sessions are waiting on sits above everything; with nothing waiting there is nothing here.
-        if model.topic == nil && model.search.isEmpty && !model.needs.isEmpty { NeedsBanner() }
+        if model.topic == nil && !model.needs.isEmpty { NeedsBanner() }
 
         if sections.isEmpty {
             ContentUnavailableView {
-                Label(model.search.isEmpty ? "Nothing decided here yet" : "No matches", systemImage: model.search.isEmpty ? "square.dashed" : "magnifyingglass")
+                Label("Nothing decided here yet", systemImage: "square.dashed")
             } description: {
-                Text(model.search.isEmpty ? "Pictures nobody has chosen are hidden." : "Try other words.")
+                Text("Pictures nobody has chosen are hidden.")
             } actions: {
                 if !model.showCandidates { Button("Show Candidates") { model.showCandidates = true } }
             }.padding(.top, 60)
@@ -98,6 +106,8 @@ struct Card: View {
     @Environment(AppModel.self) private var model
     let record: Record
     var caption: String?
+    /// How many versions this one picture stands for.
+    var versions = 1
     @State private var hovering = false
 
     var body: some View {
@@ -122,6 +132,12 @@ struct Card: View {
                 if pictures.contains(where: { model.moved.contains($0.id) }) {
                     ZStack { Color.black.opacity(0.45)
                         Label("Original moved · saved preview", systemImage: "exclamationmark.triangle").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white) }
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if versions > 1 {
+                    Text("+\(versions - 1) version\(versions == 2 ? "" : "s")").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 3).background(.black.opacity(0.6), in: Capsule()).padding(8)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -162,6 +178,12 @@ struct Card: View {
         .contextMenu {
             Button("Quick Look") { model.selection = record.id; model.toggleQuickLook() }
             Button("Show in Finder") { model.selection = record.id; model.revealSelection() }
+            if let art = pictures.first {
+                Divider()
+                if model.library.round(of: art.id) != nil { Button("Same Round") { model.selection = record.id; model.showRound(of: art) } }
+                Button("Looks Like This") { model.showLookAlikes(of: art) }
+            }
+            if record.type == .art && model.kind == .purpose && !model.searching { Divider(); PurposeMoveItems(art: record) }
             if AppModel.webLink(record) != nil { Button("Open Decision Page") { model.selection = record.id; model.openPage() } }
             if record.type == .art || record.type == .decision {
                 Divider()
@@ -262,7 +284,7 @@ struct RoundView: View {
     var body: some View {
         let pictures = model.library.pictures(of: round).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         VStack(alignment: .leading, spacing: 16) {
-            Button { model.openRound = nil } label: { Label("All rounds", systemImage: "chevron.left") }.buttonStyle(.borderless)
+            Button { model.openRound = nil } label: { Label(model.searching || model.mode == .topic ? "Back" : "All rounds", systemImage: "chevron.left") }.buttonStyle(.borderless)
             SectionHeading(title: round.title, detail: "\(pictures.count) pictures")
             LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 24) {
                 ForEach(pictures, id: \.id) { art in
@@ -271,5 +293,99 @@ struct RoundView: View {
             }
         }
         .onChange(of: pictures.map(\.id), initial: true) { _, ids in model.show(ids) }
+    }
+}
+
+/// What typing found: decided things first, then one tile for each other picture.
+struct SearchView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let found = model.library.results(topic: model.topic, search: model.search)
+        let textures = model.showTextures ? found.textures : []
+        if found.isEmpty {
+            ContentUnavailableView {
+                Label("No matches", systemImage: "magnifyingglass")
+            } description: {
+                Text(model.topic.map { "Nothing in \($0) has all of those words." } ?? "Nothing has all of those words.")
+            } actions: {
+                if model.topic != nil { Button("Search Everything") { model.sidebar = .everything } }
+            }.padding(.top, 60)
+        } else {
+            LazyVStack(alignment: .leading, spacing: 30) {
+                if !found.decided.isEmpty {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionHeading(title: "Decided", detail: "\(found.decided.count)")
+                        LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 24) {
+                            ForEach(found.decided, id: \.id) { r in
+                                Card(record: r, versions: r.type == .art ? model.library.versions(of: r).count : 1).id(r.id)
+                            }
+                        }
+                    }
+                }
+                if !found.pictures.isEmpty {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionHeading(title: "Pictures", detail: "\(found.pictures.count)")
+                        PictureGrid(groups: found.pictures)
+                    }
+                }
+                if !found.fromRounds.isEmpty {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionHeading(title: "From rounds named that way", detail: "\(found.fromRounds.count)")
+                        PictureGrid(groups: found.fromRounds)
+                    }
+                }
+                if !found.textures.isEmpty {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 10) {
+                            Text("\(found.textures.count) texture file\(found.textures.count == 1 ? "" : "s") \(model.showTextures ? "shown" : "hidden")")
+                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                            Button(model.showTextures ? "Hide" : "Show") { model.showTextures.toggle() }.controlSize(.small)
+                        }
+                        if model.showTextures { PictureGrid(groups: textures) }
+                    }
+                }
+            }
+            .onChange(of: found.decided.map(\.id) + (found.pictures + found.fromRounds + textures).map(\.id), initial: true) { _, ids in model.show(ids) }
+        }
+    }
+}
+
+/// One card per picture.
+struct PictureGrid: View {
+    let groups: [PictureGroup]
+    var body: some View {
+        LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 24) {
+            ForEach(groups) { g in Card(record: g.main, versions: g.versions.count).id(g.main.id) }
+        }
+    }
+}
+
+/// Pictures with a similar composition and colouring.
+struct LookAlikeView: View {
+    @Environment(AppModel.self) private var model
+    let art: Record
+
+    var body: some View {
+        let _ = model.looksReady
+        let near = model.library.lookAlikes(of: art, looks: model.looks)
+        VStack(alignment: .leading, spacing: 16) {
+            Button { model.lookAlikeOf = nil } label: { Label("Back", systemImage: "chevron.left") }.buttonStyle(.borderless)
+            HStack(spacing: 12) {
+                FilePicture(url: model.workspace?.thumbnailURL(of: art), side: 320).frame(width: 128, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Looks like “\(art.title)”").font(Theme.section)
+                    Text("Judged by colour and layout only, not by what's in the picture.").font(.system(size: 12)).foregroundStyle(.tertiary)
+                }
+            }
+            if model.looks[art.id] == nil {
+                ProgressView("Looking through your pictures…").frame(maxWidth: .infinity).padding(.top, 40)
+            } else {
+                PictureGrid(groups: near)
+            }
+        }
+        .task(id: art.id) { await model.prepareLooks() }
+        .onChange(of: near.map(\.id), initial: true) { _, ids in model.show(ids) }
     }
 }

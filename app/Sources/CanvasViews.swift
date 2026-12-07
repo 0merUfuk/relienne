@@ -236,8 +236,7 @@ struct CanvasScreen: View {
     }
 
     private func matches(_ record: Record) -> Bool {
-        model.search.isEmpty || [record.title, record["quote"]?.stringValue, record["text"]?.stringValue, record["iteration"]?.stringValue]
-            .compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(model.search) }
+        Search.matches(record, Search.words(model.search))
     }
 
     /// Where the card being dragged from the tray would land, and the card itself under the pointer.

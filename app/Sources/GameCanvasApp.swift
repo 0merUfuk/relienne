@@ -21,6 +21,7 @@ struct GameCanvasApp: App {
             CommandGroup(before: .sidebar) {
                 Button("Library") { model.kind = .library }.keyboardShortcut("1")
                 Button("Canvas") { model.kind = .canvas }.keyboardShortcut("2")
+                Button("Purpose") { model.kind = .purpose }.keyboardShortcut("3")
                 Divider()
                 Button("By Topic") { model.kind = .library; model.mode = .topic; model.openRound = nil }.keyboardShortcut("1", modifiers: [.control, .command])
                 Button("By Date") { model.kind = .library; model.mode = .date }.keyboardShortcut("2", modifiers: [.control, .command])

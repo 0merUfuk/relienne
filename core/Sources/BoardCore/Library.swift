@@ -24,7 +24,10 @@ public struct Library: Sendable {
         func rank(_ r: Record) -> Int { r.status == .locked ? 0 : r.status == .chosen ? 1 : r.status == .superseded ? 3 : 2 }
         if rank(a) != rank(b) { return rank(a) < rank(b) }
         let (m, n) = (Search.version(a.title), Search.version(b.title))
-        return m != n ? m > n : a.id < b.id
+        if m != n { return m > n }
+        // The full picture rather than its small preview copy.
+        if Search.isPreview(a.title) != Search.isPreview(b.title) { return !Search.isPreview(a.title) }
+        return a.id < b.id
     }
 
     public static func artIDs(_ r: Record) -> [String] { r["art"]?.arrayValue?.compactMap(\.stringValue) ?? [] }

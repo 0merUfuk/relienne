@@ -5,7 +5,7 @@ import SwiftUI
 
 enum SidebarChoice: Hashable { case needsYou, everything, topic(String) }
 enum LibraryMode: String, CaseIterable { case topic = "By Topic", date = "By Date" }
-enum ViewKind: String, CaseIterable { case library = "Library", canvas = "Canvas" }
+enum ViewKind: String, CaseIterable { case library = "Library", purpose = "Purpose", canvas = "Canvas" }
 /// Inside Canvas: the whole board as a web, or the card canvases you arrange by hand.
 enum CanvasMode: String, CaseIterable { case graph = "Graph", layouts = "My Layouts" }
 
@@ -30,7 +30,7 @@ final class AppModel {
     /// Pictures whose original can't be found right now.
     private(set) var moved: Set<String> = []
 
-    var sidebar: SidebarChoice? = .everything { didSet { openRound = nil; if sidebar != oldValue { aroundOverride = nil } } }
+    var sidebar: SidebarChoice? = .everything { didSet { openRound = nil; lookAlikeOf = nil; if sidebar != oldValue { aroundOverride = nil } } }
     var kind: ViewKind = .library
     var canvasMode: CanvasMode = .graph
     // The graph. See AppModel+Graph.swift.
@@ -68,7 +68,23 @@ final class AppModel {
     var selectedFrame: String?
     var selectedLink: String?
     var openRound: String?
-    var search = ""
+    /// Typing starts a fresh look: whatever was opened from the last results is closed.
+    var search = "" { didSet { if search != oldValue { openRound = nil; lookAlikeOf = nil; showTextures = false } } }
+    var searching: Bool { !Search.words(search).isEmpty }
+    var showTextures = false
+    /// The picture whose look-alikes are on screen.
+    var lookAlikeOf: String?
+    /// How each picture looks, worked out the first time it's asked for. `looksReady` counts when more arrive.
+    @ObservationIgnored var looks: [String: PictureLook] = [:]
+    var looksReady = 0
+
+    // Purpose. See AppModel+Purpose.swift.
+    var purposes = PurposeTree()
+    var purposeJob: String?
+    var purposePart: String?
+    var purposeApproach: String?
+    var purposeShowsUnsorted = false
+    var purposeNaming: PurposeNaming?
     var showCandidates = false
     var showInspector = true
     var inspectorTab = 0
@@ -137,6 +153,7 @@ final class AppModel {
             if options.board == nil { UserDefaults.standard.set(board.path, forKey: "board") }
             seenEntries = nil; fresh = []; notice = nil
             watcher?.stop()
+            looks = [:]
             watcher = BoardWatcher(board) { [weak self] in self?.reload() }
             reload()
         } catch { errorMessage = "\(error)"; stage = .welcome }
@@ -148,20 +165,22 @@ final class AppModel {
         readNumber += 1
         let mine = readNumber
         Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>, Set<String>, BoardGraph)? in
+            let result = await Task.detached(priority: .userInitiated) { () -> (Library, [ActivityEntry], Set<String>, Set<String>, BoardGraph, PurposeTree)? in
                 guard let items = try? ws.find(Query(includeArchived: true)) else { return nil }
                 let moved = Set(items.filter { $0.type == .art && !ws.originalLooksPresent($0) }.map(\.id))
                 // Your own card and frame moves would bury everything else; a session's are worth seeing.
                 let log = ((try? ws.activity()) ?? []).filter { $0.role == "session" || !($0.path.contains("/place/") || $0.path.contains("/frames/")) }
                 let recent = Array(log.suffix(300).reversed())
                 let undoable = Set(recent.filter { e in (e.role == "session" || e.action == "archive") && Ref(path: e.path).flatMap { try? ws.read($0) }?.rev == e.toRev }.map(\.entry))
-                return (Library(items), recent, moved, undoable, BoardGraph(items: items, links: ws.links()))
+                let library = Library(items)
+                let purposes = PurposeTree(ws.purposes(), jobOrder: (try? ws.settings().jobs) ?? [], library: library)
+                return (library, recent, moved, undoable, BoardGraph(items: items, links: ws.links()), purposes)
             }.value
             // A newer read, or a change of your own, has overtaken this one.
             guard mine == readNumber else { return }
             guard let result else { errorMessage = "The board couldn't be read."; return }
             let first = library.all.isEmpty
-            (library, activity, moved, undoable, graph) = result
+            (library, activity, moved, undoable, graph, purposes) = result
             arrangeGraph()
             loadCanvases()
             // Pick something on the first read; later, keep "nothing selected" if that's what it was.

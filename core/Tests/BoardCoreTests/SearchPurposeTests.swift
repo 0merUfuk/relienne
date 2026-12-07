@@ -27,6 +27,22 @@ private func art(_ id: String, _ title: String, round: String = "iter-01", statu
         #expect(first[0].versions.map(\.id) == ["b", "a"])
     }
 
+    @Test func aPreviewCopyIsNotASecondPicture() {
+        let l = Library([art("a", "Sponge side"), art("b", "Sponge side preview"), art("c", "Sponge side v2 preview"), art("d", "Preview"), art("e", "Preview", round: "iter-09")])
+        #expect(l.results(search: "sponge").pictures.map(\.id) == ["c"])
+        #expect(l.versions(of: l.all["a"]!).map(\.id) == ["c", "a", "b"])
+        #expect(l.results(search: "preview").pictures.count == 3)
+    }
+
+    @Test func aRoundsNameFindsPicturesThatSayNothingThemselves() {
+        let l = Library([art("a", "Preview", round: "iter-55"), art("b", "Flashlight sketch"),
+                         Record(["id": "iter-55", "type": "iteration", "title": "A16 flashlight generation", "iteration": "iter-55"])])
+        let found = l.results(search: "flashlight")
+        #expect(found.pictures.map(\.id) == ["b"])
+        #expect(found.fromRounds.map(\.id) == ["a"])
+        #expect(found.count == 2)
+    }
+
     @Test func textureFilesAreSetAsideUnlessAskedFor() {
         #expect(library.results(search: "bucket").textures.map(\.id) == ["d"])
         #expect(library.results(search: "texture").pictures.map(\.id) == ["d"])

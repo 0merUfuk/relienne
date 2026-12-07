@@ -39,7 +39,9 @@ struct LibraryWindow: View {
             Group {
                 if model.kind == .canvas {
                     if model.canvasMode == .graph { GraphScreen() } else { CanvasScreen() }
-                } else if model.sidebar == .needsYou {
+                } else if model.kind == .purpose && !model.searching {
+                    PurposeScreen()
+                } else if model.sidebar == .needsYou && !model.searching {
                     NeedsList()
                 } else {
                     LibraryContent()
@@ -77,6 +79,7 @@ struct LibraryWindow: View {
         // One Undo history for the whole window, so Edit ▸ Undo covers Library as well as Canvas.
         .onChange(of: undo, initial: true) { _, history in model.canvasUndo = history }
         .sheet(item: $model.noteConflict) { NoteConflictSheet(conflict: $0) }
+        .sheet(item: $model.purposeNaming) { PurposeNameSheet(naming: $0) }
         .sheet(item: $model.lockRequest) { LockSheet(record: $0) }
         .sheet(item: $model.replaceRequest) { ReplaceSheet(record: $0) }
         .alert(model.unlockRequest.map { "Unlock “\($0.record.title)”?" } ?? "", isPresented: Binding(get: { model.unlockRequest != nil }, set: { if !$0 { model.unlockRequest = nil } }), presenting: model.unlockRequest) { request in
@@ -86,9 +89,20 @@ struct LibraryWindow: View {
     }
 
     private var title: String {
-        model.kind == .canvas ? model.game : model.sidebar == .needsYou ? "Needs You" : model.openRound ?? model.topic ?? model.game
+        model.kind == .canvas || model.kind == .purpose || model.searching ? model.game : model.sidebar == .needsYou ? "Needs You" : model.openRound ?? model.topic ?? model.game
     }
     private var subtitle: String {
+        if model.searching && model.kind != .canvas {
+            // A round or look-alikes opened from the results has its own heading; the result count isn't about it.
+            if let id = model.openRound, let round = model.library.all[id] { return round.title }
+            if model.lookAlikeOf != nil { return "Looks like" }
+            let count = model.library.results(topic: model.topic, search: model.search).count
+            return "\(count) result\(count == 1 ? "" : "s")\(model.topic.map { " in \($0)" } ?? "")"
+        }
+        if model.kind == .purpose {
+            let count = model.purposes.approaches.count
+            return "\(count) approach\(count == 1 ? "" : "es") · \(model.purposes.unsorted().count) not sorted"
+        }
         if model.kind == .canvas && model.canvasMode == .graph {
             let s = model.graph.summary
             return "\(s.pictures) pictures · \(s.rounds) rounds · \(s.decisions) decisions"

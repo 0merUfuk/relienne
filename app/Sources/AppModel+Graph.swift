@@ -183,13 +183,13 @@ extension AppModel {
 
     /// Dots that fit the topic chosen in the sidebar and the words typed in Search. Nil when nothing is filtering.
     var graphMatches: Set<String>? {
-        let words = search.trimmingCharacters(in: .whitespaces)
+        let words = Search.words(search)
         guard topic != nil || !words.isEmpty else { return nil }
         var out = Set<String>()
         for n in graph.nodes {
             if let t = topic, n.kind == .decision || n.kind == .picture, (n.topic ?? "Other") != t { continue }
             if let t = topic, n.kind == .topic, n.title != t { continue }
-            if !words.isEmpty, n.kind != .round, n.kind != .topic, !n.title.localizedCaseInsensitiveContains(words) { continue }
+            if !words.isEmpty, n.kind != .round, n.kind != .topic, !(library.all[n.id].map { Search.matches($0, words) } ?? false) { continue }
             out.insert(n.id)
         }
         return out

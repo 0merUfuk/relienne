@@ -42,6 +42,18 @@ struct ActivityWords {
             }
             return "\(who) changed a frame on \(canvas)"
         }
+        if parts.first == "purposes" {
+            let did: String = switch e.action {
+            case "add approach": "added the approach"
+            case "put in approach": "put pictures in"
+            case "take out of approach": "took pictures out of"
+            case "confirm approach": "confirmed the approach"
+            case "archive approach": "put away the approach"
+            case "undo": "undid a change to"
+            default: "changed the approach"
+            }
+            return "\(who) \(did) \(name)"
+        }
         if parts.first == "links" {
             let did = e.after["archived"]?.boolValue == true ? "removed the line from" : e.fromRev == 0 ? "connected" : "changed the line from"
             return "\(who) \(did) \(title(e.after["from"]?.stringValue)) → \(title(e.after["to"]?.stringValue))"

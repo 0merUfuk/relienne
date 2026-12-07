@@ -211,6 +211,16 @@ enum ClickCheck {
             case "topic": model.addTopic(w.dropFirst().joined(separator: " "), undo: window.undoManager)
             case "candidates": model.showCandidates.toggle()
             case "search": model.search = w.dropFirst().joined(separator: " ")
+            case "purpose": model.kind = .purpose
+            case "job": model.pickJob(w.dropFirst().joined(separator: " "))
+            case "part": model.pickPart(w.dropFirst().joined(separator: " "))
+            case "approach": if let a = model.purposes.approaches.first(where: { $0.title == w.dropFirst().joined(separator: " ") }) { model.pickApproach(a) } else { print("no approach") }
+            case "unsorted": model.purposeShowsUnsorted = true
+            case "confirm": if let a = model.purposePath.approach { model.confirm(a) }
+            case "move-to":
+                if let art = model.selected, let to = model.purposes.approaches.first(where: { $0.title == w.dropFirst().joined(separator: " ") }) { model.putPicture(art, in: to.id, from: model.purposePath.approach?.id) } else { print("nothing to move") }
+            case "looks": if let r = model.selected, let art = model.library.pictures(of: r).first { model.showLookAlikes(of: art) } else { print("nothing selected") }
+            case "same-round": if let r = model.selected, let art = model.library.pictures(of: r).first { model.showRound(of: art) } else { print("nothing selected") }
             case "wait": try? await Task.sleep(for: .seconds(Double(w[1]) ?? 1)); continue
             default: print("unknown step \(line)"); continue
             }
@@ -257,6 +267,16 @@ enum ClickCheck {
             }
             return "Canvas \(m.board?.title ?? "-") zoom=\(Int((m.canvasView.zoom * 100).rounded()))% offset=\(Int(m.canvasView.offset.width)),\(Int(m.canvasView.offset.height)) tray=\(m.trayItems.count) quicklook \(quick) selected=\(m.selection.map(name) ?? "-") \(extra.joined(separator: " ")) | cards \(m.cardsInOrder.count): \(places) | frames: \(frames) | lines: \(lines)"
         }
+        if m.kind == .purpose && !m.searching {
+            let p = m.purposePath
+            let shown = m.purposeShowsUnsorted ? m.purposes.unsorted(topic: m.topic).count : p.approach.map { m.purposes.pictures(of: $0).count } ?? 0
+            return "Purpose | \(m.purposeShowsUnsorted ? "NOT SORTED" : "\(p.job ?? "-") > \(p.part ?? "-") > \(p.approach?.title ?? "-")\(p.approach?.status == .chosen ? " [confirmed]" : "")") | \(shown) pictures | selected \(what)"
+        }
+        if m.searching {
+            let f = m.library.results(topic: m.topic, search: m.search)
+            return "Search “\(m.search)” | decided \(f.decided.count) pictures \(f.pictures.count) from-rounds \(f.fromRounds.count) textures \(f.textures.count) | round \(m.openRound ?? "-") | selected \(what)"
+        }
+        if let id = m.lookAlikeOf, let art = m.library.all[id] { return "Looks like “\(art.title)” | \(m.library.lookAlikes(of: art, looks: m.looks).count) found | selected \(what)" }
         return "\(m.kind.rawValue) | \(m.mode.rawValue) | topic \(m.topic ?? "all") | round \(m.openRound ?? "-") | inspector \(m.showInspector ? "tab \(m.inspectorTab)" : "hidden") | quicklook \(quick) | selected \(what)"
     }
 }
