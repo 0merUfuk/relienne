@@ -378,7 +378,7 @@ extension AppModel {
         return all.isEmpty ? nil : all.dropFirst().reduce(all[0]) { $0.union($1) }
     }
 
-    func setCanvasView(_ view: CanvasView) { if inAround || inOutline { aroundOverride = view } else if inGraph { graphView = view } else if let boardID { canvasViews[boardID] = view } }
+    func setCanvasView(_ view: CanvasView) { if inAround || inOutline { aroundOverride = view } else if inGraph { graphView = view; graphMoved = true } else if let boardID { canvasViews[boardID] = view } }
 
     /// Room is left at the top for the canvas names and at the bottom for the tray.
     private func fit(_ content: CGRect) {

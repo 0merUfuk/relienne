@@ -132,9 +132,9 @@ struct GraphScreen: View {
                 else { model.setCanvasView(model.canvasView.panned(by: delta)) }
             })
             .onChange(of: proxy.size, initial: true) { _, size in
-                let first = model.canvasSize == .zero
                 model.canvasSize = size
-                if first || model.graphView == nil { model.fitGraph() }
+                // The side panel takes its room after the first fit, so fit again unless the owner has moved the view.
+                if !model.graphMoved { model.fitGraph() }
             }
         }
         .focusable().focused($focused).focusEffectDisabled()

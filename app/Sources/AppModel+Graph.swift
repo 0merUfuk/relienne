@@ -29,6 +29,7 @@ extension AppModel {
     func fitGraph() {
         guard canvasSize.width > 0, !graphPositions.isEmpty else { return }
         graphView = GraphLayout.fit(GraphLayout.bounds(of: graphPositions), in: canvasSize, margin: 56)
+        graphMoved = false
     }
 
     /// Where a dot is on the canvas, in canvas points.

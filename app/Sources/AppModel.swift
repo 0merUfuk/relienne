@@ -38,6 +38,8 @@ final class AppModel {
     /// Where each dot sits, in layout units (canvas points = × GraphLayout.worldScale).
     var graphPositions: [String: CGPoint] = [:]
     var graphView: CanvasView?
+    /// The owner panned or zoomed the whole-board view. Until then it stays fitted when the room for it changes.
+    @ObservationIgnored var graphMoved = false
     var graphHover: String?
     /// A line dragged from one dot onto another, waiting for its words.
     var graphLinkBox: GraphLinkBox?
