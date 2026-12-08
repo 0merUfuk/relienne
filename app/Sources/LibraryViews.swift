@@ -68,7 +68,7 @@ struct TopicView: View {
         }.filter { !$0.decided.isEmpty || !$0.candidates.isEmpty }
 
         // What sessions are waiting on sits above everything; with nothing waiting there is nothing here.
-        if model.topic == nil && !model.needs.isEmpty { NeedsBanner() }
+        if model.topic == nil && model.needsCount > 0 { NeedsBanner() }
 
         if sections.isEmpty {
             ContentUnavailableView {

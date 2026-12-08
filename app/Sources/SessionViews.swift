@@ -37,6 +37,7 @@ struct NeedsBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if model.newDecisions != nil { NewDecisionsCard() }
             ForEach(model.needs.prefix(2), id: \.id) { NeedCard(need: $0) }
             if model.needs.count > 2 {
                 Button("\(model.needs.count - 2) more in Needs You") { model.sidebar = .needsYou }.buttonStyle(.borderless)
@@ -50,12 +51,15 @@ struct NeedsList: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.needs.isEmpty {
+        if model.needsCount == 0 {
             ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle",
                                    description: Text("When a session is waiting on you, it shows up here."))
         } else {
             ScrollView {
-                VStack(spacing: 12) { ForEach(model.needs, id: \.id) { NeedCard(need: $0) } }.padding(24)
+                VStack(spacing: 12) {
+                    if model.newDecisions != nil { NewDecisionsCard() }
+                    ForEach(model.needs, id: \.id) { NeedCard(need: $0) }
+                }.padding(24)
             }
         }
     }
@@ -172,5 +176,27 @@ private struct StatusDot: LabelStyle {
             Circle().fill(on ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary)).frame(width: 8, height: 8)
             configuration.title.foregroundStyle(.secondary)
         }
+    }
+}
+
+struct NewDecisionsCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let count = model.newDecisions?.decisions.count ?? 0
+        HStack(alignment: .center, spacing: 16) {
+            Image(systemName: "text.badge.checkmark").font(.system(size: 26)).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("NEEDS YOU").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accentText)
+                Text("\(count) new decision\(count == 1 ? "" : "s") in your game files").font(.system(size: 17, weight: .bold))
+                Text("Written in round notes and logs since you last looked. Nothing is recorded until you say.")
+                    .font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            Button("Review") { model.reviewingDecisions = true }.buttonStyle(.borderedProminent)
+        }
+        .padding(16)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: .black.opacity(0.10), radius: 7, y: 3)
     }
 }

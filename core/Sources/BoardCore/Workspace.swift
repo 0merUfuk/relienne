@@ -40,6 +40,11 @@ public final class Workspace: Sendable {
         return ws
     }
 
+    /// What was seen in the game folders last time. A cache and a reading list, not board content.
+    private var syncFile: URL { url.appendingPathComponent(".sync/state.json") }
+    public func syncState() -> Data? { try? Data(contentsOf: syncFile) }
+    public func saveSyncState(_ data: Data) throws { try Disk.replace(syncFile, with: data) }
+
     public func settings() throws -> Settings {
         let file = url.appendingPathComponent("manifest.json")
         guard let data = try? Data(contentsOf: file) else { throw CoreError.notFound("no board at \(url.path)") }

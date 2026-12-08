@@ -9,7 +9,7 @@ struct SidebarView: View {
     var body: some View {
         @Bindable var model = model
         List(selection: $model.sidebar) {
-            Label("Needs You", systemImage: "exclamationmark.circle").badge(model.needs.count).tag(SidebarChoice.needsYou)
+            Label("Needs You", systemImage: "exclamationmark.circle").badge(model.needsCount).tag(SidebarChoice.needsYou)
             Label("Everything", systemImage: "square.grid.2x2").badge(model.library.decided().count).tag(SidebarChoice.everything)
             Section("Topics") {
                 ForEach(model.library.topics(), id: \.name) { topic in

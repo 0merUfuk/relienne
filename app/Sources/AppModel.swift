@@ -129,11 +129,21 @@ final class AppModel {
     @ObservationIgnored var seenEntries: Set<String>?
     @ObservationIgnored var noticeBatch: [ActivityEntry] = []
     @ObservationIgnored private var watcher: BoardWatcher?
+
+    // Keeping up with the game folders. See AppModel+Sync.swift.
+    /// Decisions found in the game files that the owner hasn't looked at.
+    var newDecisions: ImportPlan?
+    var reviewingDecisions = false
+    @ObservationIgnored var syncing = false
+    @ObservationIgnored var syncAgain = false
+    @ObservationIgnored var folderWatcher: BoardWatcher?
+    @ObservationIgnored var watchedFolders: [URL] = []
+    @ObservationIgnored var syncClock: Task<Void, Never>?
     @ObservationIgnored private var readNumber = 0
     /// The canvas window's Undo history, so menu commands can be undone like everything else.
     @ObservationIgnored weak var canvasUndo: UndoManager?
 
-    private let options: LaunchOptions
+    let options: LaunchOptions
     init(options: LaunchOptions = .fromCommandLine()) {
         self.options = options
         let remembered = options.board ?? UserDefaults.standard.string(forKey: "board").map { URL(fileURLWithPath: $0) }
@@ -154,13 +164,14 @@ final class AppModel {
             seenEntries = nil; fresh = []; notice = nil
             watcher?.stop()
             looks = [:]
-            watcher = BoardWatcher(board) { [weak self] in self?.reload() }
-            reload()
+            watcher = BoardWatcher([board]) { [weak self] in self?.reload() }
+            stopSyncing()
+            reload(thenSync: true)
         } catch { errorMessage = "\(error)"; stage = .welcome }
     }
 
     /// Reads the board again: when it opens, whenever its files change, with ⌘R and when the app comes to the front.
-    func reload() {
+    func reload(thenSync: Bool = false) {
         guard let ws = workspace, case .ready = stage else { return }
         readNumber += 1
         let mine = readNumber
@@ -177,7 +188,7 @@ final class AppModel {
                 return (library, recent, moved, undoable, BoardGraph(items: items, links: ws.links()), purposes)
             }.value
             // A newer read, or a change of your own, has overtaken this one.
-            guard mine == readNumber else { return }
+            guard mine == readNumber else { if thenSync { reload(thenSync: true) }; return }
             guard let result else { errorMessage = "The board couldn't be read."; return }
             let first = library.all.isEmpty
             (library, activity, moved, undoable, graph, purposes) = result
@@ -190,6 +201,7 @@ final class AppModel {
             // A note you're writing was taken away: settle it now, while your words are still here.
             if let draft = noteDraft, !draft.isNew, cards[draft.id] == nil || library.all[draft.id]?.isArchived != false { saveNote(undo: canvasUndo) }
             noticeSessionChanges()
+            if thenSync { sync() }
         }
     }
 
@@ -318,11 +330,14 @@ final class AppModel {
 struct LaunchOptions: Sendable {
     var board: URL?
     var game: URL?
+    /// Off for scripted checks, which need a board that holds still.
+    var syncs = true
     static func fromCommandLine(_ args: [String] = CommandLine.arguments) -> LaunchOptions {
         func value(_ flag: String) -> URL? {
             guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
             return URL(fileURLWithPath: (args[i + 1] as NSString).expandingTildeInPath)
         }
-        return LaunchOptions(board: value("--board"), game: value("--game"))
+        return LaunchOptions(board: value("--board"), game: value("--game"),
+                             syncs: !["--no-sync", "--click-script", "--snapshot"].contains(where: args.contains))
     }
 }

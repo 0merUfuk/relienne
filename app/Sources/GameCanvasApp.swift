@@ -9,7 +9,7 @@ struct GameCanvasApp: App {
             RootView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 600)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.reload() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.reload(); model.sync() }
                 #if DEBUG
                 .task { await Snapshot.run(model) }
                 .task { await ClickCheck.run(model) }
@@ -38,7 +38,7 @@ struct GameCanvasApp: App {
                 Button("Quick Look") { model.toggleQuickLook() }.keyboardShortcut("y").disabled(model.selected == nil)
                 Button("Open Decision Page") { model.openPage() }.keyboardShortcut("o").disabled(AppModel.webLink(model.selected) == nil)
                 Button("Show in Finder") { model.revealSelection() }.keyboardShortcut("r", modifiers: [.shift, .command]).disabled(model.selected == nil)
-                Button("Reload") { model.reload() }.keyboardShortcut("r")
+                Button("Reload") { model.reload(); model.sync() }.keyboardShortcut("r")
                 Divider()
             }
             CommandMenu("Canvas") {

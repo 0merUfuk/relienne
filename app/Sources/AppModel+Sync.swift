@@ -1,0 +1,61 @@
+import BoardCore
+import BoardImport
+import Foundation
+
+extension AppModel {
+    /// "Needs You" holds what sessions ask for, and new decisions waiting to be looked at.
+    var needsCount: Int { needs.count + (newDecisions == nil ? 0 : 1) }
+
+    /// Looks at the game folders and brings in what's new. Safe to ask for at any time.
+    func sync() {
+        guard options.syncs, let ws = workspace, case .ready = stage else { return }
+        if syncClock == nil {
+            // New session copies of a game appear in new places, which nothing is watching yet.
+            syncClock = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(120))
+                    if Task.isCancelled { return }
+                    self?.sync()
+                }
+            }
+        }
+        guard !syncing else { syncAgain = true; return }
+        syncing = true
+        Task {
+            let result = await Task.detached(priority: .utility) { Result { try Sync.run(ws) } }.value
+            syncing = false
+            guard ws.url == workspace?.url else { return sync() }
+            if case .success(let report) = result {
+                newDecisions = report.review.decisions.isEmpty ? nil : report.review
+                watch(report.folders)
+                if report.waiting > 0 { Task { try? await Task.sleep(for: .seconds(5)); sync() } }
+            }
+            if syncAgain { syncAgain = false; sync() }
+        }
+    }
+
+    private func watch(_ folders: [URL]) {
+        guard folders != watchedFolders else { return }
+        watchedFolders = folders
+        folderWatcher?.stop()
+        folderWatcher = folders.isEmpty ? nil : BoardWatcher(folders, latency: 2) { [weak self] in self?.sync() }
+    }
+
+    func stopSyncing() {
+        syncClock?.cancel(); syncClock = nil
+        folderWatcher?.stop(); folderWatcher = nil
+        watchedFolders = []; newDecisions = nil; reviewingDecisions = false
+    }
+
+    /// Records the ticked decisions, as yours. The others aren't offered again.
+    func decide(_ review: ImportPlan, ticked: [String: Status]) {
+        guard let ws = workspace else { return }
+        reviewingDecisions = false
+        newDecisions = nil
+        do {
+            let report = try Sync.decide(review, ticked: ticked, in: ws)
+            if !report.problems.isEmpty { errorMessage = report.problems.prefix(6).joined(separator: "\n") }
+        } catch { errorMessage = "\(error)" }
+        reload()
+    }
+}

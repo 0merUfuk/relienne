@@ -193,3 +193,69 @@ struct Game {
         #expect(Importer.title(forFile: "07.png") == "07")
     }
 }
+
+@Suite struct KeepingUp {
+    /// One game folder with a round and a decision log, imported with only the lock ticked.
+    func made() throws -> (game: Game, board: Workspace) {
+        let g = Game()
+        try g.picture("game", "iter-90/01-cradle.png", shade: 0.1)
+        try g.text("game/docs/direction-log.md", "- **Platform locked** (owner, 2026-11-28).\n")
+        let ws = try Workspace.create(at: g.root.appendingPathComponent("b.\(Product.packageExtension)"), game: "Made up",
+                                      sourceRoots: [g.root.appendingPathComponent("game").path])
+        let plan = try Scanner.scan(Scanner.sources(forGame: g.root.appendingPathComponent("game")))
+        _ = Importer.apply(plan, choice: ImportChoice(decisions: [plan.decisions[0].id: .locked]), to: ws)
+        return (g, ws)
+    }
+    func art(_ ws: Workspace) throws -> [Record] { try ws.find(Query(includeArchived: true)).filter { $0.type == .art } }
+
+    @Test func newRoundsAndPicturesArriveOnceAsCandidates() throws {
+        let (g, ws) = try made()
+        #expect(try Sync.run(ws, settle: 0).pictures.isEmpty)
+        try g.picture("game", "iter-91/01-bucket.png", shade: 0.5)
+        try g.picture("game", "iter-90/02-box.png", shade: 0.6)
+        let report = try Sync.run(ws, settle: 0)
+        #expect(report.pictures.map(\.name).sorted() == ["01-bucket.png", "02-box.png"]); #expect(report.rounds == 1)
+        #expect(try ws.item("iter-90")["art"]?.arrayValue?.count == 2)
+        #expect(try art(ws).allSatisfy { $0.status == .candidate })
+        let again = try Sync.run(ws, settle: 0)
+        #expect(again.pictures.isEmpty); #expect(again.rounds == 0); #expect(try art(ws).count == 3)
+        #expect(try ws.check().isEmpty)
+    }
+    @Test func aDryRunWritesNothing() throws {
+        let (g, ws) = try made()
+        try g.picture("game", "iter-91/01-bucket.png", shade: 0.5)
+        let report = try Sync.run(ws, write: false, settle: 0)
+        #expect(report.pictures.count == 1); #expect(report.rounds == 1); #expect(try art(ws).count == 1)
+    }
+    @Test func aFileStillBeingWrittenWaits() throws {
+        let (g, ws) = try made()
+        _ = try Sync.run(ws, settle: 0)        // the pictures already there are now remembered
+        try g.picture("game", "iter-91/01-bucket.png", shade: 0.5)
+        let early = try Sync.run(ws, settle: 60)
+        #expect(early.pictures.isEmpty); #expect(early.waiting == 1)
+        #expect(try Sync.run(ws, settle: 0).pictures.count == 1)
+    }
+    @Test func whatTheOwnerPutAwayDoesNotComeBack() throws {
+        let (_, ws) = try made()
+        let first = try #require(try art(ws).first)
+        try ws.archive(first.id, rev: first.rev, by: .owner)
+        #expect(try Sync.run(ws, settle: 0).pictures.isEmpty); #expect(try art(ws).count == 1)
+    }
+    @Test func aNewDecisionWaitsForTheOwnerAndIsAskedOnce() throws {
+        let (g, ws) = try made()
+        try g.text("game/docs/direction-log.md", "- **Platform locked** (owner, 2026-11-28).\n- **Bucket locked** (owner, 2026-12-30).\n")
+        let report = try Sync.run(ws, settle: 0)
+        #expect(report.review.decisions.map(\.title) == ["Bucket locked"])
+        #expect(try ws.find(Query(includeArchived: true)).filter { $0.type == .decision }.count == 1)
+        #expect(try Sync.run(ws, settle: 0).review.decisions.count == 1)        // still waiting
+        #expect(try Sync.decide(report.review, ticked: [:], in: ws).decisions == 0)
+        #expect(try Sync.run(ws, settle: 0).review.decisions.isEmpty)
+    }
+    @Test func aTickedDecisionIsRecorded() throws {
+        let (g, ws) = try made()
+        try g.text("game/docs/direction-log.md", "- **Platform locked** (owner, 2026-11-28).\n- **Bucket locked** (owner, 2026-12-30).\n")
+        let review = try Sync.run(ws, settle: 0).review
+        #expect(try Sync.decide(review, ticked: [review.decisions[0].id: .chosen], in: ws).decisions == 1)
+        #expect(try ws.find(Query(includeArchived: true)).filter { $0.type == .decision }.count == 2)
+    }
+}

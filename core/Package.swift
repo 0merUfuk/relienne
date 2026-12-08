@@ -11,7 +11,7 @@ let package = Package(
         .target(name: "BoardCore"),
         .target(name: "BoardImport", dependencies: ["BoardCore"]),
         // The command agents use. Its logic is a library so it can be tested without starting processes.
-        .target(name: "BoardCommands", dependencies: ["BoardCore"]),
+        .target(name: "BoardCommands", dependencies: ["BoardCore", "BoardImport"]),
         .executableTarget(name: "canvas", dependencies: ["BoardCommands"]),
         .executableTarget(name: "board-stress", dependencies: ["BoardCore", "BoardImport"]),
         .testTarget(name: "BoardCoreTests", dependencies: ["BoardCore"]),

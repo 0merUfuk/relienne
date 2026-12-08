@@ -93,7 +93,7 @@ struct ImportReviewView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(list) { d in
-                        Row(plan: plan, decision: d, ticked: $ticked)
+                        DecisionRow(plan: plan, decision: d, ticked: $ticked)
                         Divider()
                     }
                     if list.isEmpty { Text("Nothing here.").foregroundStyle(.secondary).padding(.top, 40) }
@@ -116,40 +116,74 @@ struct ImportReviewView: View {
         .padding(28).frame(maxWidth: 1060, alignment: .leading).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.wall)
         .onAppear { if ticked.isEmpty { ticked = Dictionary(uniqueKeysWithValues: plan.decisions.filter(\.startsTicked).map { ($0.id, $0.status) }) } }
     }
+}
 
-    private struct Row: View {
-        let plan: ImportPlan
-        let decision: DecisionPlan
-        @Binding var ticked: [String: Status]
-        @State private var expanded = false
+/// One decision read from the game files, with its words and the pictures it names.
+struct DecisionRow: View {
+    let plan: ImportPlan
+    let decision: DecisionPlan
+    @Binding var ticked: [String: Status]
+    @State private var expanded = false
 
-        var body: some View {
-            let urls = decision.picks.prefix(4).compactMap { fp in plan.iterations.lazy.flatMap(\.pictures).first { $0.fingerprint == fp }?.urls.first }
-            HStack(alignment: .top, spacing: 12) {
-                Toggle("Import \(decision.title)", isOn: Binding(get: { ticked[decision.id] != nil }, set: { ticked[decision.id] = $0 ? decision.status : nil }))
-                    .toggleStyle(.checkbox).labelsHidden().padding(.top, 2)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(decision.title).font(Theme.label)
-                    Text([shortDay(decision.date), decision.topic, "\(decision.sourceFile), line \(decision.sourceLine)"].compactMap { $0 }.joined(separator: " · "))
-                        .font(Theme.fact).foregroundStyle(.secondary)
-                    Text(decision.readableText).font(.system(size: 12)).foregroundStyle(.secondary)
-                        .lineLimit(expanded ? nil : 2).textSelection(.enabled)
-                        .onTapGesture { expanded.toggle() }.help(expanded ? "Show less" : "Show all the words")
-                    if let doubt = decision.doubt {
-                        Label("Check this: \(doubt).", systemImage: "exclamationmark.circle").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accentText)
-                    }
-                    if !urls.isEmpty {
-                        HStack(spacing: 6) {
-                            ForEach(urls, id: \.self) { FilePicture(url: $0, side: 220).frame(width: 88, height: 50).clipShape(RoundedRectangle(cornerRadius: 5)) }
-                            if decision.picks.count > 4 { Text("+\(decision.picks.count - 4)").font(Theme.fact).foregroundStyle(.secondary) }
-                        }
+    var body: some View {
+        let urls = decision.picks.prefix(4).compactMap { fp in plan.iterations.lazy.flatMap(\.pictures).first { $0.fingerprint == fp }?.urls.first }
+        HStack(alignment: .top, spacing: 12) {
+            Toggle("Import \(decision.title)", isOn: Binding(get: { ticked[decision.id] != nil }, set: { ticked[decision.id] = $0 ? decision.status : nil }))
+                .toggleStyle(.checkbox).labelsHidden().padding(.top, 2)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(decision.title).font(Theme.label)
+                Text([shortDay(decision.date), decision.topic, "\(decision.sourceFile), line \(decision.sourceLine)"].compactMap { $0 }.joined(separator: " · "))
+                    .font(Theme.fact).foregroundStyle(.secondary)
+                Text(decision.readableText).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .lineLimit(expanded ? nil : 2).textSelection(.enabled)
+                    .onTapGesture { expanded.toggle() }.help(expanded ? "Show less" : "Show all the words")
+                if let doubt = decision.doubt {
+                    Label("Check this: \(doubt).", systemImage: "exclamationmark.circle").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accentText)
+                }
+                if !urls.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(urls, id: \.self) { FilePicture(url: $0, side: 220).frame(width: 88, height: 50).clipShape(RoundedRectangle(cornerRadius: 5)) }
+                        if decision.picks.count > 4 { Text("+\(decision.picks.count - 4)").font(Theme.fact).foregroundStyle(.secondary) }
                     }
                 }
-                Spacer(minLength: 8)
-                Picker("Status", selection: Binding(get: { ticked[decision.id] ?? decision.status }, set: { ticked[decision.id] = $0 })) {
-                    Text("Locked").tag(Status.locked); Text("Chosen").tag(Status.chosen)
-                }.labelsHidden().fixedSize()
-            }.padding(.vertical, 12)
+            }
+            Spacer(minLength: 8)
+            Picker("Status", selection: Binding(get: { ticked[decision.id] ?? decision.status }, set: { ticked[decision.id] = $0 })) {
+                Text("Locked").tag(Status.locked); Text("Chosen").tag(Status.chosen)
+            }.labelsHidden().fixedSize()
+        }.padding(.vertical, 12)
+    }
+}
+
+/// Decisions that appeared in the game files since you last looked. Nothing is recorded until you say.
+struct DecisionReviewSheet: View {
+    @Environment(AppModel.self) private var model
+    let plan: ImportPlan
+    @State private var ticked: [String: Status] = [:]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("New decisions in your game files").font(.system(size: 20, weight: .bold))
+            Text("Ticked: records that name their pictures, and locks. What you leave unticked is not asked again.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 4).padding(.bottom, 10)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(plan.decisions.filter(\.isClear) + plan.decisions.filter { !$0.isClear }) { d in
+                        DecisionRow(plan: plan, decision: d, ticked: $ticked)
+                        Divider()
+                    }
+                }
+            }
+            HStack {
+                Button("Tick All") { for d in plan.decisions where ticked[d.id] == nil { ticked[d.id] = d.status } }
+                Button("Untick All") { ticked = [:] }
+                Spacer()
+                Button("Later", role: .cancel) { model.reviewingDecisions = false }.keyboardShortcut(.cancelAction)
+                Button(ticked.isEmpty ? "Add None" : "Add \(ticked.count) Decision\(ticked.count == 1 ? "" : "s")") { model.decide(plan, ticked: ticked) }
+                    .buttonStyle(.borderedProminent)
+            }.padding(.top, 12)
         }
+        .padding(22).frame(width: 780, height: 620)
+        .onAppear { ticked = Dictionary(uniqueKeysWithValues: plan.decisions.filter(\.startsTicked).map { ($0.id, $0.status) }) }
     }
 }

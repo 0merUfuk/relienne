@@ -80,6 +80,7 @@ struct LibraryWindow: View {
         .onChange(of: undo, initial: true) { _, history in model.canvasUndo = history }
         .sheet(item: $model.noteConflict) { NoteConflictSheet(conflict: $0) }
         .sheet(item: $model.purposeNaming) { PurposeNameSheet(naming: $0) }
+        .sheet(isPresented: $model.reviewingDecisions) { if let review = model.newDecisions { DecisionReviewSheet(plan: review) } }
         .sheet(item: $model.lockRequest) { LockSheet(record: $0) }
         .sheet(item: $model.replaceRequest) { ReplaceSheet(record: $0) }
         .alert(model.unlockRequest.map { "Unlock “\($0.record.title)”?" } ?? "", isPresented: Binding(get: { model.unlockRequest != nil }, set: { if !$0 { model.unlockRequest = nil } }), presenting: model.unlockRequest) { request in
@@ -112,7 +113,7 @@ struct LibraryWindow: View {
             let count = model.cardsInOrder.count
             return count == 0 ? "\(board.title) · empty" : "\(board.title) · \(count) on this canvas"
         }
-        if model.sidebar == .needsYou { return model.needs.isEmpty ? "Nothing waiting" : "\(model.needs.count) waiting" }
+        if model.sidebar == .needsYou { return model.needsCount == 0 ? "Nothing waiting" : "\(model.needsCount) waiting" }
         if let id = model.openRound, let round = model.library.all[id] { return round.title }
         let decided = model.library.decided(topic: model.topic)
         return "\(decided.filter { $0.status == .locked }.count) locked · \(decided.filter { $0.status == .chosen }.count) chosen"

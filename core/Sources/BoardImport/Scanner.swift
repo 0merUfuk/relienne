@@ -36,19 +36,24 @@ public enum Scanner {
         .sorted { $0.0 > $1.0 }.map(\.1)
     }
 
+    /// What looking at one picture file gave.
+    enum Reading { case picture(String), placeholder, later }
+
     /// Reads every source and merges them. The same picture or the same log entry in two copies counts once.
     /// Nothing is written anywhere.
     public static func scan(_ sources: [GameSource], progress: (@Sendable (String) -> Void)? = nil) throws -> ImportPlan {
+        try scan(sources, progress: progress) { file in
+            isPlaceholder(file) ? .placeholder : .picture(try Workspace.fingerprint(of: file))
+        }
+    }
+
+    static func scan(_ sources: [GameSource], progress: (@Sendable (String) -> Void)? = nil,
+                     read: (URL) throws -> Reading) throws -> ImportPlan {
         let fm = FileManager.default
         var iterations: [Int: IterationPlan] = [:]
         var decisions: [String: DecisionPlan] = [:]
         var order: [String] = []
-        var fingerprints: [String: String] = [:]
         var placeholders = Set<String>()
-        func fingerprint(_ url: URL) throws -> String {
-            if let f = fingerprints[url.path] { return f }
-            let f = try Workspace.fingerprint(of: url); fingerprints[url.path] = f; return f
-        }
         func add(_ d: DecisionPlan) { if decisions[d.id] == nil { decisions[d.id] = d; order.append(d.id) } }
 
         for source in sources {
@@ -71,8 +76,12 @@ public enum Scanner {
                 plan.skippedInSubfolders = max(plan.skippedInSubfolders, nested)
                 var byName: [String: String] = [:]
                 for file in files {
-                    if isPlaceholder(file) { placeholders.insert(file.path); continue }
-                    let fp = try fingerprint(file)
+                    let fp: String
+                    switch try read(file) {
+                    case .picture(let found): fp = found
+                    case .placeholder: placeholders.insert(file.path); continue
+                    case .later: continue
+                    }
                     byName[(file.lastPathComponent as NSString).deletingPathExtension] = fp
                     if let i = plan.pictures.firstIndex(where: { $0.fingerprint == fp }) {
                         if !plan.pictures[i].urls.contains(file) { plan.pictures[i].urls.append(file) }

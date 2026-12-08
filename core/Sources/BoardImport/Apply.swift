@@ -63,26 +63,31 @@ public enum Importer {
 
         // Oldest first, so the board's history reads in the order things were decided.
         for plan in ticked.reversed() {
-            let status = choice.decisions[plan.id]!
-            let art = plan.picks.compactMap { artID[$0] }
-            var fields: Fields = ["topic": .string(plan.topic), "status": .string(status.rawValue), "art": .array(art.map { .string($0) }),
-                                  "source": ["file": .string(plan.sourceFile), "line": .int(plan.sourceLine), "text": .string(plan.text)]]
-            if let v = plan.date { fields["decidedOn"] = .string(v) }
-            if let v = plan.quote { fields["quote"] = .string(v) }
-            if let v = plan.page { fields["page"] = .string(v) }
-            if let v = plan.iteration { fields["iteration"] = .string(v) }
-            do { try ws.addItem(.decision, title: plan.title, id: plan.id, fields: fields, by: .owner); report.decisions += 1 }
-            catch CoreError.alreadyExists { continue }
-            catch { report.problems.append("\(plan.title): \(error)"); continue }
-            // The pictures a decision names carry its status too. A locked picture is never downgraded.
-            for id in art {
-                do {
-                    let current = try ws.item(id)
-                    if current.status != .locked && current.status != status { try ws.setStatus(id, rev: current.rev, to: status, by: .owner) }
-                } catch { report.problems.append("\(plan.title): \(error)") }
-            }
+            record(plan, status: choice.decisions[plan.id]!, art: plan.picks.compactMap { artID[$0] }, to: ws, report: &report)
         }
+        // Later looks at the game folders must not offer again what was just shown, or bring back what was left out.
+        Sync.remember(plan, imported: rounds, in: ws)
         return report
+    }
+
+    /// One decision the owner confirmed, with the pictures it names.
+    static func record(_ plan: DecisionPlan, status: Status, art: [String], to ws: Workspace, report: inout ImportReport) {
+        var fields: Fields = ["topic": .string(plan.topic), "status": .string(status.rawValue), "art": .array(art.map { .string($0) }),
+                              "source": ["file": .string(plan.sourceFile), "line": .int(plan.sourceLine), "text": .string(plan.text)]]
+        if let v = plan.date { fields["decidedOn"] = .string(v) }
+        if let v = plan.quote { fields["quote"] = .string(v) }
+        if let v = plan.page { fields["page"] = .string(v) }
+        if let v = plan.iteration { fields["iteration"] = .string(v) }
+        do { try ws.addItem(.decision, title: plan.title, id: plan.id, fields: fields, by: .owner); report.decisions += 1 }
+        catch CoreError.alreadyExists { return }
+        catch { report.problems.append("\(plan.title): \(error)"); return }
+        // The pictures a decision names carry its status too. A locked picture is never downgraded.
+        for id in art {
+            do {
+                let current = try ws.item(id)
+                if current.status != .locked && current.status != status { try ws.setStatus(id, rev: current.rev, to: status, by: .owner) }
+            } catch { report.problems.append("\(plan.title): \(error)") }
+        }
     }
 
     /// "03-washer-tiers--v2.png" → "Washer tiers v2"; "N1-noon-sea.png" → "N1 noon sea"

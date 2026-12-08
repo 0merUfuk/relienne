@@ -24,6 +24,8 @@ enum Help {
       canvas schema              the JSON Schema of every record
 
     ADD AND CHANGE
+      canvas sync [--dry-run]    put pictures and rounds that are new in the game folders on the board. The app
+                                 does this itself while it is open. Decisions are left for the owner.
       canvas add art <picture file> [--title t] [--topic t] [--iter iter-NN]
       canvas add decision <title> [--art id,id] [--topic t] [--quote words] [--page url] [--id id]
       canvas add note <words> [--topic t] [--id id]

@@ -23,6 +23,7 @@ struct Context {
         case "activity": return try activity(a)
         case "check": return try check(a)
         case "add": return try add(a)
+        case "sync": return try sync(a)
         case "update": return try update(a)
         case "decide": return try decide(a)
         case "archive": return try archive(a)

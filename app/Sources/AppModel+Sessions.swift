@@ -1,4 +1,5 @@
 import BoardCore
+import BoardImport
 import Foundation
 
 /// The small message at the bottom when a session changes something.
@@ -78,6 +79,7 @@ struct ActivityWords {
         case "edit": "edited"
         case "undo": "undid a change to"
         case "found another copy": "found another copy of"
+        case "added to round": "added pictures to the round"
         default: e.action
         }
         return "\(who) \(did) \(name)"
@@ -110,6 +112,13 @@ extension AppModel {
         if detail.isEmpty { detail = "just now" }
         // Undo is offered only when it's clear what it takes back: the one change, or the decision named in the title.
         let clear = others == 0 || chosen.action == "mark locked" || chosen.action == "mark chosen"
+        // Pictures from the game folders arrive in bunches: say how many, not one of them.
+        let arrived = batch.filter { $0.actor == Sync.actor.name && $0.action == "add art" }
+        if !arrived.isEmpty, batch.allSatisfy({ $0.actor == Sync.actor.name }), let first = arrived.last {
+            let rounds = Set(arrived.compactMap { $0.after["iteration"]?.stringValue }).sorted()
+            return show(Notice(id: first.entry, title: "\(arrived.count) new picture\(arrived.count == 1 ? "" : "s") from your game folders",
+                               detail: rounds.joined(separator: ", "), item: String(first.path.dropFirst(6).dropLast(5)), undo: nil))
+        }
         show(Notice(id: chosen.entry, title: words.sentence(chosen), detail: detail, item: item,
                     undo: clear && undoable.contains(chosen.entry) && chosen.action != "add need" ? chosen.entry : nil))
     }
