@@ -104,7 +104,15 @@ extension Workspace {
         [record] + (try (record["art"]?.arrayValue?.compactMap(\.stringValue) ?? []).map { try item($0) })
     }
 
+    /// Makes the protected copies that are missing, after the owner turns copies back on. Returns what couldn't be copied.
+    public func keepEveryLockedOriginal() -> [String] {
+        ((try? find(Query(includeArchived: true))) ?? []).filter { $0.status == .locked }.compactMap { record in
+            do { try keepOriginals(of: record); return nil } catch { return "\(record.title): \(error)" }
+        }
+    }
+
     func keepOriginals(of record: Record) throws {
+        guard try settings().keepLocked else { return }
         for target in try protectedItems(of: record) {
             for file in target["files"]?.arrayValue?.compactMap(\.objectValue) ?? [] {
                 guard let fp = file["fingerprint"]?.stringValue else { continue }

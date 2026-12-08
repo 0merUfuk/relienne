@@ -44,8 +44,16 @@ public enum Sync {
     public static let actor = Actor.session("game folders")
 
     public static func run(_ ws: Workspace, by actor: Actor = Sync.actor, write: Bool = true, settle: TimeInterval = 3,
-                           blender: Blender? = .installed(), models: Int = 6) throws -> SyncReport {
-        let sources = try ws.settings().sourceRoots.flatMap { Scanner.sources(forGame: URL(fileURLWithPath: $0)) }
+                           blender: Blender? = .installed(), models: Int = 6, everything: Bool = false) throws -> SyncReport {
+        let settings = try ws.settings()
+        // A paused game is left alone, unless the owner asks to go through its old files.
+        guard settings.watching || everything else { return SyncReport(review: ImportPlan(sources: [], iterations: [], decisions: [], placeholders: 0)) }
+        let sources = settings.sourceRoots.flatMap { root -> [GameSource] in
+            let all = Scanner.sources(forGame: URL(fileURLWithPath: root))
+            if settings.sessionBranches { return all }
+            let main = URL(fileURLWithPath: root).standardizedFileURL.resolvingSymlinksInPath().path
+            return all.filter { $0.genContents.deletingLastPathComponent().resolvingSymlinksInPath().path == main }
+        }
         var state = SyncState.load(ws)
         let before = state
         var files: [String: SyncState.File] = [:]
@@ -128,7 +136,7 @@ public enum Sync {
             state.baselined = true
         }
         let recorded = Set(items.filter { $0.type == .decision }.map(\.id))
-        report.review.decisions = plan.decisions.filter { !recorded.contains($0.id) && !state.seen.contains($0.id) }
+        report.review.decisions = plan.decisions.filter { !recorded.contains($0.id) && (everything || !state.seen.contains($0.id)) }
         if write && state != before { try state.save(ws) }
         return report
     }

@@ -363,3 +363,50 @@ struct Game {
         #expect(d.date == nil && d.madeBy == nil && d.model == nil && d.cost == nil && d.page == nil && d.notes == nil)
     }
 }
+
+@Suite struct GameChoices {
+    func made() throws -> (game: Game, board: Workspace) {
+        let g = Game()
+        try g.picture("game", "iter-90/01-cradle.png", shade: 0.1)
+        let ws = try Workspace.create(at: g.root.appendingPathComponent("b.\(Product.packageExtension)"), game: "Made up",
+                                      sourceRoots: [g.root.appendingPathComponent("game").path])
+        return (g, ws)
+    }
+    @Test func aPausedGameIsLeftAlone() throws {
+        let (_, ws) = try made()
+        try ws.changeSettings(by: .owner) { $0.watching = false }
+        let report = try Sync.run(ws, settle: 0)
+        #expect(report.pictures.isEmpty); #expect(report.folders.isEmpty)
+        try ws.changeSettings(by: .owner) { $0.watching = true }
+        #expect(try Sync.run(ws, settle: 0).pictures.count == 1)
+    }
+    @Test func onlyTheOwnerChangesThem() throws {
+        let (_, ws) = try made()
+        #expect(throws: CoreError.self) { try ws.changeSettings(by: .session("x")) { $0.watching = false } }
+        #expect(try ws.settings().watching)
+    }
+    @Test func lockingWithoutCopiesStillPassesTheCheckAndTurningThemBackOnMakesThem() throws {
+        let (_, ws) = try made()
+        _ = try Sync.run(ws, settle: 0)
+        try ws.changeSettings(by: .owner) { $0.keepLocked = false }
+        let art = try #require(try ws.find(Query()).first { $0.type == .art })
+        try ws.setStatus(art.id, rev: art.rev, to: .locked, by: .owner)
+        let keep = ws.url.appendingPathComponent("keep")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: keep.path).isEmpty); #expect(try ws.check().isEmpty)
+        try ws.changeSettings(by: .owner) { $0.keepLocked = true }
+        #expect(!(try ws.check().isEmpty))
+        #expect(ws.keepEveryLockedOriginal().isEmpty); #expect(try ws.check().isEmpty)
+    }
+    @Test func goingThroughOldFilesOffersWhatWasPassedOver() throws {
+        let (g, ws) = try made()
+        try g.text("game/docs/direction-log.md", "- **Bucket locked** (owner, 2099-01-01).\n")
+        let review = try Sync.run(ws, settle: 0).review
+        _ = try Sync.decide(review, ticked: [:], in: ws)
+        #expect(try Sync.run(ws, settle: 0).review.decisions.isEmpty)
+        #expect(try Sync.run(ws, write: false, settle: 0, everything: true).review.decisions.map(\.title) == ["Bucket locked"])
+    }
+    @Test func sessionNotesNewestFirst() {
+        let text = "# Notes\n- not dated\n- 2026-12-01 lead: **one**\n- 2026-12-07 ui: two\n- 2026-12-07 ui: `three`\n"
+        #expect(SessionNotes.parse(text, limit: 2).map(\.text) == ["ui: three", "ui: two"])
+    }
+}

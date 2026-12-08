@@ -47,7 +47,10 @@ extension Workspace {
                     for target in try protectedItems(of: r) {
                         for file in target["files"]?.arrayValue?.compactMap(\.objectValue) ?? [] {
                             let fp = file["fingerprint"]?.stringValue ?? ""
-                            if (try? Self.fingerprint(of: keepURL(fp, name: file["name"]?.stringValue))) != fp {
+                            let kept = keepURL(fp, name: file["name"]?.stringValue)
+                            // With copies turned off there may be none; one that exists must still be right.
+                            if !((try? settings().keepLocked) ?? true) && !FileManager.default.fileExists(atPath: kept.path) { continue }
+                            if (try? Self.fingerprint(of: kept)) != fp {
                                 report(.error, path, "locked, but the protected copy of \(target.id) is missing or changed")
                             }
                         }

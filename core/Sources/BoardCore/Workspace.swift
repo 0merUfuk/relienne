@@ -9,6 +9,14 @@ public struct Settings: Sendable, Equatable {
     public var sessionsMayAsk: Bool = true
     /// The jobs approaches are grouped under, in the order to show them.
     public var jobs: [String] = []
+    /// Off while the owner has paused this game: its folders aren't looked at.
+    public var watching: Bool = true
+    /// Whether session copies of the game (git branches) are looked in too.
+    public var sessionBranches: Bool = true
+    /// Whether locking keeps a protected copy of the original with the board.
+    public var keepLocked: Bool = true
+    /// A notes file sessions write to, shown with the activity.
+    public var sessionNotes: String? = nil
 }
 
 /// The only code that writes a board. The app, the command line and any future plug-in all go through it.
@@ -53,7 +61,9 @@ public final class Workspace: Sendable {
         guard format <= Product.formatVersion else { throw CoreError.unsupportedFormat(format) }
         return Settings(game: game, sourceRoots: m["sourceRoots"]?.arrayValue?.compactMap(\.stringValue) ?? [],
                         sessionsMayLock: m["sessionsMayLock"]?.boolValue ?? false, sessionsMayAsk: m["sessionsMayAsk"]?.boolValue ?? true,
-                        jobs: m["jobs"]?.arrayValue?.compactMap(\.stringValue) ?? [])
+                        jobs: m["jobs"]?.arrayValue?.compactMap(\.stringValue) ?? [],
+                        watching: m["watching"]?.boolValue ?? true, sessionBranches: m["sessionBranches"]?.boolValue ?? true,
+                        keepLocked: m["keepLocked"]?.boolValue ?? true, sessionNotes: m["sessionNotes"]?.stringValue)
     }
 
     public func setSessionsMayAsk(_ allowed: Bool, by actor: Actor) throws {
@@ -77,11 +87,22 @@ public final class Workspace: Sendable {
         }
     }
 
+    /// The owner's own choices about this game.
+    public func changeSettings(by actor: Actor, _ edit: (inout Settings) -> Void) throws {
+        guard actor.role == .owner else { throw CoreError.notAllowed("only the owner can change a game's settings") }
+        try Disk.locked(lockURL("manifest")) {
+            var s = try settings(); edit(&s); try writeManifest(s)
+        }
+    }
+
     private func writeManifest(_ s: Settings) throws {
         // Fields this version doesn't know are kept, as in every other record.
         var m = (try? JSONDecoder().decode(Fields.self, from: Data(contentsOf: url.appendingPathComponent("manifest.json")))) ?? [:]
         m.merge(["format": .int(Product.formatVersion), "game": .string(s.game), "sourceRoots": .array(s.sourceRoots.map { .string($0) }),
                  "sessionsMayLock": .bool(s.sessionsMayLock), "sessionsMayAsk": .bool(s.sessionsMayAsk)]) { $1 }
+        // Written only when they differ from the usual, so a board that never changed them stays as it was.
+        for (key, off) in [("watching", !s.watching), ("sessionBranches", !s.sessionBranches), ("keepLocked", !s.keepLocked)] { m[key] = off ? false : nil }
+        m["sessionNotes"] = s.sessionNotes.map { .string($0) }
         if !s.jobs.isEmpty { m["jobs"] = .array(s.jobs.map { .string($0) }) }
         try Disk.replace(url.appendingPathComponent("manifest.json"), with: JSONValue.encoder(pretty: true).encode(m))
     }
