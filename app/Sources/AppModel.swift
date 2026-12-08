@@ -89,6 +89,7 @@ final class AppModel {
     var showInspector = true
     var inspectorTab = 0
     var quickLook: URL?
+    var preparing3D = false
     var quickLookItems: [URL] = []
     var errorMessage: String?
     /// The order cards appear on screen, so the arrow keys can step through them.
@@ -121,6 +122,7 @@ final class AppModel {
 
     // Sessions. See AppModel+Sessions.swift.
     var notice: Notice?
+    @ObservationIgnored var noticeShown = 0
     /// Things sessions added or decided since you opened the app, until you've looked at them.
     var fresh: Set<String> = []
     /// Session changes that can still be taken back.
@@ -287,9 +289,11 @@ final class AppModel {
     func files(of record: Record) -> [(art: Record, url: URL)] {
         guard let ws = workspace else { return [] }
         return library.pictures(of: record).compactMap { art in
+            // Quick Look can't read model files, so inside a round or decision a model shows its still.
+            if record.type != .art && Media.of(art) == .model { return ws.thumbnailURL(of: art).map { (art, $0) } }
             switch ws.original(of: art) {
-            case .original(let u), .kept(let u): (art, u)
-            case .missing: ws.thumbnailURL(of: art).map { (art, $0) }
+            case .original(let u), .kept(let u): return (art, u)
+            case .missing: return ws.thumbnailURL(of: art).map { (art, $0) }
             }
         }
     }
@@ -297,8 +301,35 @@ final class AppModel {
     func toggleQuickLook() {
         if quickLook != nil { quickLook = nil; return }
         guard let record = selected else { return }
+        if record.type == .art && Media.of(record) == .model { return open3D(record) }
         quickLookItems = files(of: record).map(\.url)
         quickLook = quickLookItems.first
+    }
+
+    /// Makes a 3D view of the model you can turn (kept in the Mac's cache), then shows it.
+    private func open3D(_ art: Record) {
+        guard !preparing3D, let ws = workspace, let source = files(of: art).first?.url,
+              let print = art["files"]?.arrayValue?.first?.objectValue?["fingerprint"]?.stringValue else { return }
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "game-canvas")/3d/\(print.prefix(20))")
+        let view = folder.appendingPathComponent((source.lastPathComponent as NSString).deletingPathExtension + ".usdz")
+        let still = ws.thumbnailURL(of: art)
+        func show(_ url: URL) { quickLookItems = [url]; quickLook = url }
+        if FileManager.default.fileExists(atPath: view.path) { return show(view) }
+        // Without the file or Blender, the still is all there is to show.
+        guard source != still, let blender = Blender.installed() else { if let still { show(still) }; return }
+        preparing3D = true
+        Task {
+            let made = await Task.detached(priority: .userInitiated) { () -> Bool in
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let part = folder.appendingPathComponent("part.usdz")
+                guard (try? blender.export(source, to: part)) != nil else { return false }
+                return (try? FileManager.default.moveItem(at: part, to: view)) != nil
+            }.value
+            preparing3D = false
+            guard selection == art.id else { return }
+            if made { show(view) } else if let still { show(still) }
+        }
     }
 
     func revealSelection() {

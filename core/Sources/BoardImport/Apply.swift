@@ -32,8 +32,9 @@ public enum Importer {
 
         // Pictures first, in parallel: each one is hashed and gets a preview.
         struct Job: Sendable { let picture: PicturePlan; let title: String; let topic: String; let round: String }
+        // 3D models take seconds each to draw, so they follow in the background once the board is open.
         var seen = Set<String>()
-        let jobs = rounds.flatMap { r in r.pictures.compactMap { p in
+        let jobs = rounds.flatMap { r in r.pictures.filter { $0.media != .model }.compactMap { p in
             seen.insert(p.fingerprint).inserted ? Job(picture: p, title: title(forFile: p.name), topic: r.topic, round: r.id) : nil
         } }
         let results = Results()
@@ -52,7 +53,7 @@ public enum Importer {
         report.pictures = artID.count
         report.problems = results.problems
 
-        for round in rounds {
+        for round in rounds where !round.pictures.allSatisfy({ $0.media == .model }) {
             var fields: Fields = ["topic": .string(round.topic), "iteration": .string(round.id),
                                   "art": .array(round.pictures.compactMap { artID[$0.fingerprint] }.map { .string($0) })]
             if let d = round.date { fields["date"] = .string(d) }

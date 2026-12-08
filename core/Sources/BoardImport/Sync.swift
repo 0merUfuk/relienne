@@ -10,6 +10,8 @@ struct SyncState: Codable, Equatable {
     /// Decisions already shown to the owner, taken or not.
     var seen: Set<String> = []
     var baselined = false
+    /// Videos and models no still could be made of. Not tried again until the file changes.
+    var unreadable: Set<String>?
 
     static func load(_ ws: Workspace) -> SyncState { ws.syncState().flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? SyncState() }
     func save(_ ws: Workspace) throws {
@@ -19,13 +21,18 @@ struct SyncState: Codable, Equatable {
 }
 
 public struct SyncReport: Sendable {
-    public struct Picture: Sendable, Equatable { public let round: String; public let name: String; public let id: String? }
+    public struct Picture: Sendable, Equatable {
+        public let round: String; public let name: String; public let id: String?
+        public var media: Media { Media(fileExtension: (name as NSString).pathExtension) ?? .picture }
+    }
     public var pictures: [Picture] = []
     public var rounds = 0
     /// Decisions new in the game files, waiting for the owner. `iterations` are there to show their pictures.
     public var review: ImportPlan
     /// Files that look half written; look again shortly.
     public var waiting = 0
+    /// 3D models still to be drawn; a few are done on each look, so run again.
+    public var modelsLeft = 0
     public var problems: [String] = []
     /// The folders that hold pictures, to be watched.
     public var folders: [URL] { review.sources.map(\.genContents) }
@@ -36,7 +43,8 @@ public struct SyncReport: Sendable {
 public enum Sync {
     public static let actor = Actor.session("game folders")
 
-    public static func run(_ ws: Workspace, by actor: Actor = Sync.actor, write: Bool = true, settle: TimeInterval = 3) throws -> SyncReport {
+    public static func run(_ ws: Workspace, by actor: Actor = Sync.actor, write: Bool = true, settle: TimeInterval = 3,
+                           blender: Blender? = .installed(), models: Int = 6) throws -> SyncReport {
         let sources = try ws.settings().sourceRoots.flatMap { Scanner.sources(forGame: URL(fileURLWithPath: $0)) }
         var state = SyncState.load(ws)
         let before = state
@@ -62,6 +70,16 @@ public enum Sync {
         let rounds = Dictionary(items.filter { $0.type == .iteration }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var counted = Set<String>()
 
+        // Drawing a model takes seconds: a few on each look, the newest rounds first.
+        var toDraw: [String] = []
+        for picture in plan.iterations.flatMap(\.pictures) where picture.media == .model {
+            let fp = picture.fingerprint
+            if onBoard[fp] == nil && !state.leftOut.contains(fp) && !(state.unreadable ?? []).contains(fp) && !toDraw.contains(fp) { toDraw.append(fp) }
+        }
+        let drawNow = Set(toDraw.prefix(blender == nil ? 0 : models))
+        if write && blender != nil { report.modelsLeft = toDraw.count - drawNow.count }
+        if write && blender == nil && !toDraw.isEmpty { report.problems.append("Blender isn't installed, so 3D models aren't shown") }
+
         for round in plan.iterations.reversed() {   // oldest first
             let topic = rounds[round.id]?["topic"]?.stringValue ?? round.topic
             for picture in round.pictures {
@@ -71,13 +89,18 @@ public enum Sync {
                     if write && !ws.originalLooksPresent(record) { _ = try? ws.addArt(file, by: actor) }
                     continue
                 }
-                if state.leftOut.contains(picture.fingerprint) || !counted.insert(picture.fingerprint).inserted { continue }
+                if state.leftOut.contains(picture.fingerprint) || (state.unreadable ?? []).contains(picture.fingerprint) { continue }
+                if write && picture.media == .model && !drawNow.contains(picture.fingerprint) { continue }
+                if !counted.insert(picture.fingerprint).inserted { continue }
                 guard write else { report.pictures.append(.init(round: round.id, name: picture.name, id: nil)); continue }
                 do {
-                    let added = try ws.addArt(file, title: Importer.title(forFile: picture.name), topic: topic, iteration: round.id, by: actor)
+                    let added = try ws.addArt(file, title: Importer.title(forFile: picture.name), topic: topic, iteration: round.id, blender: blender, by: actor)
                     onBoard[picture.fingerprint] = added
                     report.pictures.append(.init(round: round.id, name: picture.name, id: added.id))
-                } catch { report.problems.append("\(round.id)/\(picture.name): \(error)") }
+                } catch {
+                    report.problems.append("\(round.id)/\(picture.name): \(error)")
+                    if picture.media != .picture { state.unreadable = (state.unreadable ?? []).union([picture.fingerprint]) }
+                }
             }
             let ids = round.pictures.compactMap { onBoard[$0.fingerprint]?.id }
             if let existing = rounds[round.id] {

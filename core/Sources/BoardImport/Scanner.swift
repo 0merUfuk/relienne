@@ -3,7 +3,24 @@ import CryptoKit
 import Foundation
 
 public enum Scanner {
-    static let pictureTypes: Set<String> = ["png", "jpg", "jpeg", "webp"]
+    static let pictureTypes = Media.pictureTypes
+
+    /// What a round holds at its top: pictures and videos, and one file per 3D model whatever formats it was saved in.
+    static func roundFiles(_ entries: [URL]) -> [URL] {
+        func rank(_ u: URL) -> Int { Media.modelTypes.firstIndex(of: u.pathExtension.lowercased()) ?? .max }
+        var models: [String: URL] = [:]
+        var others: [URL] = []
+        for file in entries {
+            switch Media(fileExtension: file.pathExtension) {
+            case .model:
+                let name = file.deletingPathExtension().lastPathComponent
+                if models[name].map({ rank(file) < rank($0) }) ?? true { models[name] = file }
+            case .picture, .video: others.append(file)
+            case nil: continue
+            }
+        }
+        return (others + models.values).sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
 
     /// Every copy of the game folder on this Mac: itself and its git worktrees, newest commit first. Read-only.
     public static func sources(forGame folder: URL) -> [GameSource] {
@@ -62,7 +79,7 @@ public enum Scanner {
             for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
                 guard let m = Text.first(#"^iter-(\d+)$"#, folder.lastPathComponent), let number = Int(m[1]!) else { continue }
                 let entries = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-                let files = entries.filter { pictureTypes.contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+                let files = roundFiles(entries)
                 let parsed = Notes.parse(folder: folder, number: number)
                 var plan = iterations[number] ?? IterationPlan(number: number, title: parsed.title, topic: Text.topic(parsed.title),
                                                               date: parsed.date, notes: parsed.summary, pictures: [], skippedInSubfolders: 0)
@@ -82,7 +99,9 @@ public enum Scanner {
                     case .placeholder: placeholders.insert(file.path); continue
                     case .later: continue
                     }
-                    byName[(file.lastPathComponent as NSString).deletingPathExtension] = fp
+                    let name = (file.lastPathComponent as NSString).deletingPathExtension
+                    // A note naming "03-blue" means the picture, if a model or video shares the name.
+                    if byName[name] == nil || Media(fileExtension: file.pathExtension) == .picture { byName[name] = fp }
                     if let i = plan.pictures.firstIndex(where: { $0.fingerprint == fp }) {
                         if !plan.pictures[i].urls.contains(file) { plan.pictures[i].urls.append(file) }
                     } else { plan.pictures.append(PicturePlan(fingerprint: fp, name: file.lastPathComponent, urls: [file])) }

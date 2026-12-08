@@ -1,4 +1,5 @@
 import BoardCore
+import BoardImport
 import SwiftUI
 
 struct InspectorView: View {
@@ -36,6 +37,7 @@ private struct Info: View {
                 let art = pictures[min(shown, pictures.count - 1)]
                 FilePicture(url: model.workspace?.thumbnailURL(of: art), fit: true)
                     .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                    .overlay(alignment: .topTrailing) { MediaMark(art: art) }
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .onTapGesture { model.toggleQuickLook() }
                     .help("Quick Look (Space)")
@@ -85,7 +87,11 @@ private struct Info: View {
 
             ConnectionList(record: record)
 
-            if let text = record["text"]?.stringValue { note(record.type == .note ? "Note" : "Notes", text) }
+            if let text = record["text"]?.stringValue, record.type != .iteration { note(record.type == .note ? "Note" : "Notes", text) }
+            if let round = roundID, record.type != .note && record.type != .need {
+                RoundAbout(round: round, summary: record.type == .iteration ? record["text"]?.stringValue : nil,
+                           hasOwnPage: AppModel.webLink(record) != nil, dated: record["date"] != nil).id(round)
+            }
             if let source = record["source"]?.objectValue, let text = source["text"]?.stringValue {
                 note("Read from \(source["file"]?.stringValue ?? "old notes"), line \(source["line"]?.intValue ?? 0)",
                      text.replacingOccurrences(of: #"^\s*(?:[-*]\s+|#{1,6}\s+)"#, with: "", options: .regularExpression).replacingOccurrences(of: "**", with: ""))
@@ -116,7 +122,11 @@ private struct Info: View {
         if let topic = record.topic { rows.append(("Topic", topic)) }
         if record.type == .art, let file = record["files"]?.arrayValue?.first?.objectValue {
             rows.append(("File", file["name"]?.stringValue ?? ""))
-            if let w = file["width"]?.intValue, let h = file["height"]?.intValue { rows.append(("Size", "\(w) × \(h)")) }
+            switch Media.of(record) {
+            case .model: rows.append(("Kind", "3D model"))
+            case .video: rows.append(("Kind", "Video · " + MediaMark.length(Media.seconds(of: record)))); fallthrough
+            case .picture: if let w = file["width"]?.intValue, let h = file["height"]?.intValue { rows.append(("Size", "\(w) × \(h)")) }
+            }
         } else if record.type != .note && record.type != .need {
             rows.append(("Pictures", pictures.isEmpty ? "none named" : "\(pictures.count)"))
         }
@@ -135,6 +145,70 @@ private struct Info: View {
         }
         .padding(11).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.top, 12)
+    }
+}
+
+/// What the round's own files say: when, who, with what, what it cost, its notes and prompt.
+private struct RoundAbout: View {
+    @Environment(AppModel.self) private var model
+    let round: String
+    let summary: String?
+    let hasOwnPage: Bool
+    let dated: Bool
+    @State private var details: RoundDetails?
+    @State private var looked = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let d = details {
+                let rows = rows(d)
+                if !rows.isEmpty || d.notes != nil || d.prompt != nil || d.page != nil {
+                    Text("About \(round)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary).padding(.bottom, 6)
+                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.0).font(.system(size: 11)).foregroundStyle(.tertiary)
+                        Text(row.1).font(.system(size: 12)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }.padding(.bottom, 6)
+                }
+                HStack(spacing: 8) {
+                    if let page = d.page, !hasOwnPage { Button("Comparison Page ↗") { NSWorkspace.shared.open(page) }.fixedSize() }
+                    Button("Open Folder") { NSWorkspace.shared.activateFileViewerSelecting([d.folder]) }.fixedSize()
+                }.controlSize(.small).padding(.top, 2)
+                if let notes = d.notes { long("Notes", notes) }
+                if let prompt = d.prompt { long("Prompt", prompt) }
+            } else if looked, let summary {
+                Text("Notes").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary).padding(.bottom, 5)
+                Text(summary).font(.system(size: 11.5)).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(details != nil || summary != nil ? 11 : 0)
+        .background(Color.primary.opacity(details != nil || summary != nil ? 0.05 : 0), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.top, 12)
+        .task {
+            // The files of the round's pictures say which folder it lives in.
+            let arts = model.library.all[round].map { model.library.pictures(of: $0) } ?? []
+            let paths = arts.flatMap { $0["files"]?.arrayValue?.first?.objectValue?["paths"]?.arrayValue?.compactMap(\.stringValue) ?? [] }
+            let round = round
+            details = await Task.detached(priority: .userInitiated) {
+                RoundDetails.folder(of: round, near: paths).map(RoundDetails.read(folder:))
+            }.value
+            looked = true
+        }
+    }
+
+    private func rows(_ d: RoundDetails) -> [(String, String)] {
+        [("Made", dated ? nil : shortDay(d.date)), ("Made by", d.madeBy), ("Model", d.model), ("Made with", d.method), ("Cost", d.cost)]
+            .compactMap { name, value in value.map { (name, $0) } }
+    }
+
+    private func long(_ title: String, _ text: String) -> some View {
+        DisclosureGroup {
+            Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 5)
+        } label: { Text(title).font(.system(size: 12, weight: .medium)) }
+        .padding(.top, 9)
     }
 }
 

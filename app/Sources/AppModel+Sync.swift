@@ -28,7 +28,11 @@ extension AppModel {
             if case .success(let report) = result {
                 newDecisions = report.review.decisions.isEmpty ? nil : report.review
                 watch(report.folders)
-                if report.waiting > 0 { Task { try? await Task.sleep(for: .seconds(5)); sync() } }
+                if report.waiting > 0 || report.modelsLeft > 0 {
+                    // Models are drawn a few at a time; carry on shortly.
+                    let pause = report.modelsLeft > 0 ? 1 : 5
+                    Task { try? await Task.sleep(for: .seconds(pause)); sync() }
+                }
             }
             if syncAgain { syncAgain = false; sync() }
         }

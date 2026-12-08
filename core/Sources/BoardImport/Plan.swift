@@ -14,6 +14,7 @@ public struct PicturePlan: Sendable, Equatable, Identifiable {
     public var fingerprint: String
     public var name: String            // file name
     public var urls: [URL]             // every place the same picture was found, newest copy first
+    public var media: Media { Media(fileExtension: (name as NSString).pathExtension) ?? .picture }
 }
 
 public struct IterationPlan: Sendable, Equatable, Identifiable {

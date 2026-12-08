@@ -56,7 +56,7 @@ extension AppModel {
         panel.title = "Add Pictures"
         panel.message = "They arrive as candidates. The originals stay where they are."
         panel.allowsMultipleSelection = true; panel.canChooseFiles = true; panel.canChooseDirectories = true
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = [.image, .movie] + Media.modelTypes.compactMap { UTType(filenameExtension: $0) }
         if panel.runModal() == .OK { addPictures(panel.urls, undo: undo) }
     }
 
@@ -78,7 +78,8 @@ extension AppModel {
                     } else { files.append(url) }
                 }
                 for file in files.prefix(500) {
-                    guard let type = UTType(filenameExtension: file.pathExtension), type.conforms(to: .image) else { out.notPictures += 1; continue }
+                    let isImage = UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) ?? false
+                    guard isImage || [.video, .model].contains(Media(fileExtension: file.pathExtension)) else { out.notPictures += 1; continue }
                     do {
                         let record = try ws.addArt(file, by: .owner)
                         if known.contains(record.id) { out.alreadyThere += 1 } else { out.added.append(record) }

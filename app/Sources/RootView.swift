@@ -20,6 +20,12 @@ struct RootView: View {
             case .ready: LibraryWindow()
             }
         }
+        .overlay {
+            if model.preparing3D {
+                HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Preparing the 3D view…").font(.system(size: 13, weight: .medium)) }
+                    .padding(.horizontal, 18).padding(.vertical, 12).background(.regularMaterial, in: Capsule()).shadow(radius: 10)
+            }
+        }
         .quickLookPreview($model.quickLook, in: model.quickLookItems)
         .alert("Game Canvas", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") {}

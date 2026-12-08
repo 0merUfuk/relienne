@@ -116,16 +116,19 @@ extension AppModel {
         let arrived = batch.filter { $0.actor == Sync.actor.name && $0.action == "add art" }
         if !arrived.isEmpty, batch.allSatisfy({ $0.actor == Sync.actor.name }), let first = arrived.last {
             let rounds = Set(arrived.compactMap { $0.after["iteration"]?.stringValue }).sorted()
-            return show(Notice(id: first.entry, title: "\(arrived.count) new picture\(arrived.count == 1 ? "" : "s") from your game folders",
+            return show(Notice(id: first.entry, title: "New from your game folders: " + MediaMark.count(arrived.compactMap { library.all[String($0.path.dropFirst(6).dropLast(5))] }),
                                detail: rounds.joined(separator: ", "), item: String(first.path.dropFirst(6).dropLast(5)), undo: nil))
         }
         show(Notice(id: chosen.entry, title: words.sentence(chosen), detail: detail, item: item,
                     undo: clear && undoable.contains(chosen.entry) && chosen.action != "add need" ? chosen.entry : nil))
     }
 
+    /// The message stays 14 seconds after the last thing it counted.
     func show(_ new: Notice) {
         notice = new
-        Task { try? await Task.sleep(for: .seconds(14)); if notice?.id == new.id { notice = nil } }
+        noticeShown += 1
+        let this = noticeShown
+        Task { try? await Task.sleep(for: .seconds(14)); if noticeShown == this { notice = nil } }
     }
 
     /// Takes back one change a session made. Refused if the thing has changed again since.

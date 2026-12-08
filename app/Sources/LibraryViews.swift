@@ -148,11 +148,13 @@ struct Card: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if hovering && !pictures.isEmpty {
-                    Text("Space · Quick Look").font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
+                    Text(pictures.first.map(Media.of) == .model && record.type == .art ? "Space · 3D view"
+                         : pictures.first.map(Media.of) == .video && record.type == .art ? "Space · Play" : "Space · Quick Look").font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
                         .padding(.horizontal, 9).padding(.vertical, 4).background(.black.opacity(0.6), in: Capsule()).padding(8)
                 }
             }
             .overlay(alignment: .topTrailing) {
+                if pictures.count == 1 || record.type == .art, let first = pictures.first { MediaMark(art: first) }
                 if pictures.count > 1 && record.type == .decision {
                     Text("\(pictures.count)").font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
                         .padding(.horizontal, 7).padding(.vertical, 2).background(.black.opacity(0.55), in: Capsule()).padding(8)
@@ -266,6 +268,7 @@ struct RoundRow: View {
                         if art.status == .locked { Circle().fill(Theme.accent).frame(width: 9, height: 9).overlay(Circle().stroke(.white, lineWidth: 1.5)).padding(6) }
                         if art.status == .chosen { Circle().fill(.black.opacity(0.25)).overlay(Circle().strokeBorder(.white, lineWidth: 2)).frame(width: 10, height: 10).padding(6) }
                     }
+                    .overlay(alignment: .bottomLeading) { MediaMark(art: art, small: true) }
                     .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                     .overlay { if model.selection == art.id || model.selected.map({ Library.artIDs($0).contains(art.id) && $0.type == .decision }) == true { RoundedRectangle(cornerRadius: 8).stroke(Theme.accent, lineWidth: 3).padding(-4.5) } }
                     .onTapGesture { model.selection = art.id }
@@ -285,7 +288,7 @@ struct RoundView: View {
         let pictures = model.library.pictures(of: round).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         VStack(alignment: .leading, spacing: 16) {
             Button { model.openRound = nil } label: { Label(model.searching || model.mode == .topic ? "Back" : "All rounds", systemImage: "chevron.left") }.buttonStyle(.borderless)
-            SectionHeading(title: round.title, detail: "\(pictures.count) pictures")
+            SectionHeading(title: round.title, detail: MediaMark.count(pictures))
             LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 24) {
                 ForEach(pictures, id: \.id) { art in
                     Card(record: art, caption: art["files"]?.arrayValue?.first?.objectValue?["name"]?.stringValue).id(art.id)

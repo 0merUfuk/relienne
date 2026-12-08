@@ -46,6 +46,39 @@ struct FilePicture: View {
     }
 }
 
+/// Says that a still stands for a video or a 3D model.
+struct MediaMark: View {
+    let art: Record
+    var small = false
+
+    var body: some View {
+        let media = Media.of(art)
+        if media != .picture {
+            HStack(spacing: 4) {
+                Image(systemName: media == .video ? "play.fill" : "cube.fill")
+                if !small { Text(media == .video ? Self.length(Media.seconds(of: art)) : "3D").monospacedDigit() }
+            }
+            .font(.system(size: small ? 9 : 11, weight: .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, small ? 5 : 8).padding(.vertical, small ? 3 : 3)
+            .background(.black.opacity(0.6), in: Capsule()).padding(small ? 5 : 8)
+        }
+    }
+
+    static func length(_ seconds: Int?) -> String {
+        guard let seconds else { return "Video" }
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// "3 pictures · 2 videos · 5 3D models"
+    static func count(_ arts: [Record]) -> String {
+        let parts = [(Media.picture, "picture"), (.video, "video"), (.model, "3D model")].compactMap { media, word -> String? in
+            let n = arts.filter { Media.of($0) == media }.count
+            return n == 0 ? nil : "\(n) \(word)\(n == 1 ? "" : "s")"
+        }
+        return parts.isEmpty ? "0 pictures" : parts.joined(separator: " · ")
+    }
+}
+
 /// The locked and chosen marks used everywhere.
 struct Pin: View {
     let status: Status?
