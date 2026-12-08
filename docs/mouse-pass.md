@@ -6,10 +6,26 @@
 
 Use the signed test copy and disposable boards. Record the input used and the result for each group.
 
-- [ ] Import and game switching. Add a fixture game, switch both ways, restart, and verify its view and settings return.
+- [x] Import and game switching. Add a fixture game, switch both ways, restart, and verify its view and settings return.
 - [ ] Second monitor. Move and resize the window, then reopen it. Check Library, Purpose and Canvas on the narrow and short layouts, with and without the inspector.
 - [ ] Library and Purpose. Use typing and clear search, version groups, Same Round, Looks Like This, and Purpose navigation. Try drag-to-approach and the right-click actions on the copied board.
 - [ ] Canvas. Check tabs reflect the displayed view. Try Graph modes, a labelled join, and layouts with dragging, note editing, grouping, shortcuts and Undo/Redo.
 - [ ] Media and source links. Try Space and double-click for video and models, then Open Folder, Decision Page and Comparison Page.
 - [ ] Owner actions. Try Finder drag-and-drop and the Add, Choose, Lock, Replace, Archive and Undo interactions on the copies.
 - [ ] Activity and Settings. Check Session notes, arrival counts, Needs You, conflict handling, appearance, change boards folder, paused watching, worktree scanning, locked copies and old-file review. Verify the Dock badge and a silent notification while the test app is in the background.
+
+## Screen pass on 8 December 2026
+
+Signed test app and isolated preferences at `build/f6/`, with a copied Skyscraper Cleaners board and disposable Second Game. The installed app and live board were outside this pass.
+
+| Area | Verified in the real window | Still open |
+|---|---|---|
+| Games | Imported Second Game (1 round, 1 picture), switched both ways, and reopened on Second Game’s Purpose with worktree scanning still off. Returning to Skyscraper Cleaners restored My Layouts. | — |
+| Window | macOS Top Left tiling produced an 800 × 572 point window. Captured Library, Purpose and Canvas with and without Inspector. Relaunch restored the compact size and Canvas with Inspector hidden. | Second physical display. System Information listed the built-in LCD only. |
+| Library and Purpose | Typed `iter-111` (8 results); cleared to the full Library with the keyboard. Same Round opened `iter-101`. Looks Like This showed ranked results and the two-version strip. Purpose showed its three levels. | Version selection, search clear button, drag-to-approach and right-click actions. |
+| Canvas | Main view selection matched Library, Purpose and Canvas. Opened Graph Overview and My Layouts. Note shortcut, entry, Undo (8 → 7) and Redo (7 → 8) worked. The note returned after restarting. | Other Graph modes, labelled join, card drag and grouping. |
+| Media and links | Space opened a real Quick Look panel with the fixture MP4 in its movie preview. | Double-click, both model inputs and source links. |
+| Owner actions | — | Finder drag-and-drop, Add, Choose, Lock, Replace, Archive and its Undo. |
+| Activity and Settings | Selected the fixture’s own markdown file and saw its dated entry under Session notes. A fixture question counted as exactly one in Needs You. Two added media records produced the arrival line “…and 1 more change.” | Conflict handling, appearance, boards folder, paused watching, locked copies, old-file review, Dock badge and silent background notification. |
+
+Both disposable boards returned zero problems from `canvas check`. The full F6 checklist is open. The screen control returned `input_required did not complete within 10 MRTR rounds` during the first double-click attempt, so that interaction has no pass.
