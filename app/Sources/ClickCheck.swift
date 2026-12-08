@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import BoardCore
+import BoardImport
 import SwiftUI
 
 /// Developer check only: `--click-script <file> --board <test board>` makes the app send mouse and key events
@@ -10,6 +11,8 @@ import SwiftUI
 /// Points are measured from the window's top left corner.
 @MainActor
 enum ClickCheck {
+    private static var started = false
+
     static var script: URL? {
         let a = CommandLine.arguments
         guard let i = a.firstIndex(of: "--click-script"), i + 1 < a.count, a.contains("--board") else { return nil }
@@ -17,7 +20,8 @@ enum ClickCheck {
     }
 
     static func run(_ model: AppModel) async {
-        guard let script, let text = try? String(contentsOf: script, encoding: .utf8) else { return }
+        guard !started, let script, let text = try? String(contentsOf: script, encoding: .utf8) else { return }
+        started = true
         for _ in 0..<80 where model.library.all.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
         try? await Task.sleep(for: .seconds(2))
         guard let window = NSApp.windows.first(where: { $0.contentView != nil && $0.frame.width > 600 }) else { print("no window"); NSApp.terminate(nil); return }
@@ -50,6 +54,27 @@ enum ClickCheck {
             let w = line.split(separator: " ").map(String.init)
             guard let op = w.first, !op.hasPrefix("#") else { continue }
             switch op {
+            case "check-games":
+                let name = line.dropFirst(op.count).trimmingCharacters(in: .whitespaces)
+                let fixture = script.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
+                guard await checkGames(model, importing: fixture) else { exit(1) }
+                picture("f4-after-switch")
+                guard let host = model.host, let firstBoard = model.workspace?.url else { exit(1) }
+                host.open(firstBoard)
+                window.setContentSize(NSSize(width: 850, height: 540))
+                try? await Task.sleep(for: .milliseconds(400))
+                let size = window.contentView?.bounds.size ?? .zero
+                guard size.width > 0, size.height > 0, size.width <= 900, size.height <= 600 else {
+                    print("FAIL: compact window landed at \(size)")
+                    exit(1)
+                }
+                for mode in ViewKind.allCases {
+                    host.model.kind = mode
+                    try? await Task.sleep(for: .milliseconds(450))
+                    picture("f5-" + mode.rawValue.lowercased())
+                }
+                print("PASS: recorded all three views at \(Int(size.width))x\(Int(size.height))")
+                exit(0)
             case "click", "double", "shift-click":
                 if focused, let root = window.contentView?.superview { takeFirstClick(root) }
                 let point = NSPoint(x: Double(w[1]) ?? 0, y: window.frame.height - (Double(w[2]) ?? 0))
@@ -234,6 +259,87 @@ enum ClickCheck {
         }
         fflush(stdout)
         exit(0)         // an open sheet would stop a polite quit
+    }
+
+    private static func checkGames(_ original: AppModel, importing fixture: URL) async -> Bool {
+        guard let host = original.host, let originalBoard = original.workspace?.url, original.options.board != nil,
+              fixture.deletingLastPathComponent().standardizedFileURL.path == originalBoard.deletingLastPathComponent().standardizedFileURL.path else {
+            print("FAIL: fixture and explicit test board must be in the same folder")
+            return false
+        }
+        func waitFor(_ ready: @MainActor () -> Bool) async -> Bool {
+            for _ in 0..<100 {
+                if ready() { return true }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            return false
+        }
+        original.kind = .purpose
+        original.showInspector = false
+        host.addGame()
+        guard host.model.cameFrom == originalBoard else { print("FAIL: add game lost return board"); return false }
+        host.model.scan(fixture)
+        guard await waitFor({ if case .review = host.model.stage { true } else { false } }),
+              case .review(let plan) = host.model.stage else {
+            print("FAIL: fixture did not reach import review: \(host.model.errorMessage ?? "")")
+            return false
+        }
+        host.model.apply(plan, ImportChoice(decisions: [:], includeIterationsBelow: true))
+        let fixtureName = AppModel.gameName(fixture)
+        guard await waitFor({ host.model.game == fixtureName && !host.model.library.all.isEmpty }),
+              let imported = host.model.workspace?.url, imported.standardizedFileURL.path != originalBoard.standardizedFileURL.path,
+              host.model.errorMessage == nil,
+              let entry = host.model.games.first(where: { $0.url.standardizedFileURL.path == imported.standardizedFileURL.path }) else {
+            print("FAIL: fixture board did not import independently. Open game: \(host.model.game), items: \(host.model.library.all.count), games: \(host.model.games.map(\.name)), error: \(host.model.errorMessage ?? "none")")
+            return false
+        }
+        print("PASS: fixture imported to its own board")
+        host.model.setWatching(entry, false)
+        host.model.setSessionBranches(false)
+        host.model.changeGameSettings { $0.sessionNotes = fixture.appendingPathComponent("session-notes.md").path }
+        host.open(originalBoard)
+        guard await waitFor({ host.model.game == original.game && !host.model.library.all.isEmpty }),
+              host.model.workspace?.url.standardizedFileURL.path == originalBoard.standardizedFileURL.path,
+              host.model.kind == .purpose, !host.model.showInspector else {
+            print("FAIL: could not return to first game")
+            return false
+        }
+        print("PASS: returned to first game and restored its view")
+        host.open(imported)
+        guard await waitFor({ host.model.game == fixtureName && !host.model.library.all.isEmpty }),
+              let settings = host.model.sessionPermissions, !settings.watching, !settings.sessionBranches,
+              settings.sessionNotes == fixture.appendingPathComponent("session-notes.md").path else {
+            print("FAIL: fixture settings did not survive reopening")
+            return false
+        }
+        host.model.showInspector = true
+        host.model.inspectorTab = 1
+        try? await Task.sleep(for: .milliseconds(400))
+        print("PASS: reopened fixture and recovered its settings")
+        let duplicate = fixture.deletingLastPathComponent().appendingPathComponent("different-source/" + fixture.lastPathComponent)
+        if FileManager.default.fileExists(atPath: duplicate.path) {
+            host.addGame()
+            host.model.scan(duplicate)
+            guard await waitFor({ if case .review = host.model.stage { true } else { false } }),
+                  case .review(let plan) = host.model.stage else {
+                print("FAIL: second source did not reach review")
+                return false
+            }
+            host.model.apply(plan, ImportChoice(decisions: [:], includeIterationsBelow: true))
+            guard await waitFor({ host.model.errorMessage != nil }),
+                  host.model.errorMessage?.contains("already belongs to a different game folder") == true else {
+                print("FAIL: different game with the same name was not refused")
+                return false
+            }
+            host.model.errorMessage = nil
+            host.open(imported)
+            guard await waitFor({ host.model.game == fixtureName && host.model.library.all.count == 2 }) else {
+                print("FAIL: refusing a second source changed the fixture board")
+                return false
+            }
+            print("PASS: refused a different source with the same game name")
+        }
+        return true
     }
 
     private static func state(_ m: AppModel) -> String {

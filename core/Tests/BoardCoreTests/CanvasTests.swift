@@ -6,9 +6,11 @@ import Testing
 @Suite struct CanvasBoards {
     @Test func canvasesAreListedOldestFirstAndCanBeRenamedOrPutAway() throws {
         let f = try Fixture()
-        try f.ws.createBoard("look", title: "Look", by: .owner)
-        try f.ws.createBoard("finale", title: "Finale", by: .owner)
-        #expect(f.ws.boards().map(\.title) == ["Look", "Finale"])
+        let look = try f.ws.createBoard("look", title: "Look", by: .owner)
+        let finale = try f.ws.createBoard("finale", title: "Finale", by: .owner)
+        // Both saves can fall in the same millisecond. Ties are ordered by ID.
+        let expected = look["created"] == finale["created"] ? ["Finale", "Look"] : ["Look", "Finale"]
+        #expect(f.ws.boards().map(\.title) == expected)
         try f.ws.renameBoard("look", rev: 1, title: "Times of day", by: .owner)
         try f.ws.archiveBoard("finale", rev: 1, by: .owner)
         #expect(f.ws.boards().map(\.title) == ["Times of day"])

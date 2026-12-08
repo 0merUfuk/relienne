@@ -10,14 +10,18 @@ struct GameCanvasApp: App {
             RootView()
                 .environment(model)
                 .id(ObjectIdentifier(model))
-                .frame(minWidth: 900, minHeight: 600)
+                .frame(minWidth: 800, minHeight: 520)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.findGames(); model.reload(); model.sync() }
                 #if DEBUG
                 .task { await Snapshot.run(model) }
-                .task { await ClickCheck.run(model) }
+                .task {
+                    // A game switch replaces the root view while the check is still running.
+                    if ClickCheck.script != nil { Task { await ClickCheck.run(model) } }
+                }
                 #endif
         }
         .defaultSize(width: 1440, height: 900)
+        .windowResizability(.contentMinSize)
         .commands {
             SidebarCommands()
             CommandGroup(before: .sidebar) {

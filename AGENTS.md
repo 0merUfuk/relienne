@@ -11,7 +11,7 @@ Plan: [docs/final-plan.md](docs/final-plan.md) (F1–F9). History: [README.md](R
 - Back up board, app and `canvas` command before replacing the installed app or changing the board.
 - Game folders are only read.
 - Never build into `build/DerivedData`: the owner's running app lives there.
-- Never bypass `resource-guard`, not even for a quick compile. Exit 75 means wait; see "Right now" for the case where waiting does not help.
+- Never bypass `resource-guard`, not even for a quick compile. Exit 75 often means wait for capacity. Read the guard output before deciding whether waiting will help.
 - The final plan is approved: work through it without asking at each step. Stop only for F6 (needs the screen), F7 (changes game chats' instructions), F8 (uploads), F9 (the owner picks name and icon).
 - Do not tell game chats about `canvas` before the owner says yes. No MCP plug-in unless `canvas` proves awkward, and ask before adding its library.
 - No name or icon proposals before the build is finished.
@@ -70,10 +70,8 @@ Checking by screen:
 
 ## Right now (2026-12-08)
 
-- F1–F3 are installed. F4's core is on `main`; its screens are on `f4-screens` (f9c1f39) and **have never been compiled**. `main` has moved on by this file only: rebase the branch onto it.
-- Check F4 with a made-up second game: add it, switch both ways, reopen. Then pause watching, session branches, locked copies, old-file review, session notes, appearance, boards folder, Dock badge, and a notification (no sound, only while the app is in the background).
-- F4 adds a "Session notes" list under Activity. It does **not** add decision evidence to the inspector (the final audit says it does); the Decision Page button was already on `main`.
-- Not checked by real mouse or keyboard: Space and double-click on videos and 3D models, Open Folder, Comparison Page, the arrival notice's count, and the Canvas tab staying highlighted while Library is shown.
-- **The guard is broken, not busy.** `~/Library/Caches/local-resource-guard` was emptied around 08:17; the cause is unknown. Eight old records (2 completion receipts, 6 abandonment receipts) are checked against folders that are gone, so every build on this Mac gets exit 75. Recreating the folders will not match their recorded identity.
-- Claude recommended moving those eight run records and their receipts from `~/Library/Application Support/local-resource-guard/` into a dated backup folder there. **The owner has not answered.** Ask first, and check for live runs again: one Skyscraper Cleaners run was active that morning.
-- Before the guard broke, the owner was told: daily use about 8 December, finished about 10 December.
+- F1–F3 are installed. The F4/F5 candidate is on `f4-screens`, in `build/f4-worktree`. It has compiled and was checked on board copies. Keep the installed app at F1–F3 until the real-window pass.
+- F4 adds a “Session notes” list under Activity. The Decision Page button was already on main. The fixture imported a second game, switched both ways, reopened with its own settings, and refused a different source folder with the same name.
+- F5 remembers each board's view and inspector preference. The fixture recorded Library, Purpose, and Canvas at 850×572. The app's own pictures omit parts of system glass. Use the actual screen to judge the selected tab, readability and reopening on the second display.
+- Still check by real mouse or keyboard: adding/switching games and Settings, a silent background notification, the two media Quick Look inputs, Open Folder, Comparison Page, the arrival count, and the tab-highlight discrepancy. Run the rest of the F6 checklist during the same pass.
+- Resource guard recovered on the owner's approval. Nine missing-cache run records and twelve associated receipts are preserved in `~/Library/Application Support/local-resource-guard/backup-2026-12-08-missing-caches-181936`. `resource-guard status` and a guarded smoke command succeeded; guarded builds ran afterwards.

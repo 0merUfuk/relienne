@@ -16,7 +16,7 @@ final class AppHost {
     }
 
     func open(_ board: URL) {
-        guard board.standardizedFileURL != model.workspace?.url.standardizedFileURL else { return }
+        guard board.standardizedFileURL.path != model.workspace?.url.standardizedFileURL.path else { return }
         replace(AppModel(board: board))
     }
 
@@ -163,6 +163,8 @@ extension AppModel {
     /// Lets go of everything before another game takes its place.
     func close() {
         saveNote(undo: nil)
+        rememberWindowView()
+        stage = .welcome
         stopWatching()
         stopSyncing()
         NSApplication.shared.dockTile.badgeLabel = nil

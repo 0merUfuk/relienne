@@ -4,10 +4,17 @@ import BoardImport
 import SwiftUI
 
 enum SidebarChoice: Hashable { case needsYou, everything, topic(String) }
-enum LibraryMode: String, CaseIterable { case topic = "By Topic", date = "By Date" }
-enum ViewKind: String, CaseIterable { case library = "Library", purpose = "Purpose", canvas = "Canvas" }
+enum LibraryMode: String, CaseIterable, Codable { case topic = "By Topic", date = "By Date" }
+enum ViewKind: String, CaseIterable, Codable { case library = "Library", purpose = "Purpose", canvas = "Canvas" }
 /// Inside Canvas: the whole board as a web, or the card canvases you arrange by hand.
-enum CanvasMode: String, CaseIterable { case graph = "Graph", layouts = "My Layouts" }
+enum CanvasMode: String, CaseIterable, Codable { case graph = "Graph", layouts = "My Layouts" }
+
+struct WindowView: Codable, Equatable {
+    var kind: ViewKind
+    var canvas: CanvasMode
+    var library: LibraryMode
+    var showInspector: Bool
+}
 
 /// Which picture of the board the Graph shows. Auto follows what is selected or filtered; the others are the owner's override.
 enum GraphLook: String, CaseIterable { case auto = "Auto", overview = "Overview", around = "Around it", outline = "Outline" }
@@ -167,6 +174,18 @@ final class AppModel {
     var suggestedGame: URL? { options.game }
     var topic: String? { if case .topic(let t) = sidebar { t } else { nil } }
     var selected: Record? { selection.flatMap { library.all[$0] } }
+    var windowView: WindowView {
+        WindowView(kind: kind, canvas: canvasMode, library: mode, showInspector: showInspector)
+    }
+
+    private func viewKey(_ board: URL) -> String {
+        "windowView." + board.standardizedFileURL.path
+    }
+
+    func rememberWindowView() {
+        guard let board = workspace?.url, let data = try? JSONEncoder().encode(windowView) else { return }
+        UserDefaults.standard.set(data, forKey: viewKey(board))
+    }
 
     // MARK: open and reload
 
@@ -175,6 +194,13 @@ final class AppModel {
             let ws = try Workspace.open(at: board)
             workspace = ws; game = try ws.settings().game; stage = .ready
             if options.board == nil { UserDefaults.standard.set(board.path, forKey: "board") }
+            if let data = UserDefaults.standard.data(forKey: viewKey(board)),
+               let view = try? JSONDecoder().decode(WindowView.self, from: data) {
+                kind = view.kind
+                canvasMode = view.canvas
+                mode = view.library
+                showInspector = view.showInspector
+            }
             seenEntries = nil; fresh = []; notice = nil
             watcher?.stop()
             looks = [:]
@@ -203,6 +229,7 @@ final class AppModel {
                 return (library, recent, moved, undoable, BoardGraph(items: items, links: ws.links()), purposes)
             }.value
             // A newer read, or a change of your own, has overtaken this one.
+            guard case .ready = stage else { return }
             guard mine == readNumber else { if thenSync { reload(thenSync: true) }; return }
             guard let result else { errorMessage = "The board couldn't be read."; return }
             let first = library.all.isEmpty
@@ -281,8 +308,19 @@ final class AppModel {
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<ImportReport, Error> in
                 Result {
-                    let ws = FileManager.default.fileExists(atPath: board.appendingPathComponent("manifest.json").path)
-                        ? try Workspace.open(at: board) : try Workspace.create(at: board, game: name, sourceRoots: [gameFolder.path])
+                    let ws: Workspace
+                    if FileManager.default.fileExists(atPath: board.appendingPathComponent("manifest.json").path) {
+                        ws = try Workspace.open(at: board)
+                        let source = gameFolder.resolvingSymlinksInPath().standardizedFileURL.path
+                        let roots = try ws.settings().sourceRoots.map {
+                            URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path
+                        }
+                        guard roots.contains(source) else {
+                            throw CoreError.invalid("A board named \(name) already belongs to a different game folder. Choose a game with a different name.")
+                        }
+                    } else {
+                        ws = try Workspace.create(at: board, game: name, sourceRoots: [gameFolder.path])
+                    }
                     return Importer.apply(plan, choice: choice, to: ws, progress: progress)
                 }
             }.value

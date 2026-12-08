@@ -36,11 +36,12 @@ struct RootView: View {
 struct LibraryWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.undoManager) private var undo
+    @State private var compact = false
 
     var body: some View {
         @Bindable var model = model
         NavigationSplitView {
-            SidebarView().navigationSplitViewColumnWidth(min: 190, ideal: 232, max: 300)
+            SidebarView().navigationSplitViewColumnWidth(min: 176, ideal: compact ? 190 : 232, max: 300)
         } detail: {
             Group {
                 if model.kind == .canvas {
@@ -58,7 +59,7 @@ struct LibraryWindow: View {
             .overlay { DropCover() }
             .onDrop(of: [.fileURL], delegate: PictureDrop(model: model, undo: model.canvasUndo))
             .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, model.kind == .canvas ? 74 : 18) }
-            .inspector(isPresented: $model.showInspector) { InspectorView().inspectorColumnWidth(min: 270, ideal: 300, max: 420) }
+            .inspector(isPresented: $model.showInspector) { InspectorView().inspectorColumnWidth(min: 245, ideal: compact ? 255 : 300, max: 420) }
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar {
@@ -67,8 +68,14 @@ struct LibraryWindow: View {
                         Picker("View", selection: $model.kind) { ForEach(ViewKind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                             .pickerStyle(.segmented).fixedSize()
                         if model.kind == .canvas {
-                            Picker("Canvas", selection: $model.canvasMode) { ForEach(CanvasMode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                                .pickerStyle(.segmented).fixedSize()
+                            let canvasPicker = Picker("Canvas", selection: $model.canvasMode) {
+                                ForEach(CanvasMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            }
+                            if compact {
+                                canvasPicker.pickerStyle(.menu).fixedSize()
+                            } else {
+                                canvasPicker.pickerStyle(.segmented).fixedSize()
+                            }
                         }
                     }
                 }
@@ -82,6 +89,8 @@ struct LibraryWindow: View {
             }
             .searchable(text: $model.search, placement: .toolbar, prompt: "Search")
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 960 } action: { compact = $0 }
+        .onChange(of: model.windowView) { _, _ in model.rememberWindowView() }
         // One Undo history for the whole window, so Edit ▸ Undo covers Library as well as Canvas.
         .onChange(of: undo, initial: true) { _, history in model.canvasUndo = history }
         .sheet(item: $model.noteConflict) { NoteConflictSheet(conflict: $0) }
