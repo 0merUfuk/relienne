@@ -17,7 +17,9 @@ enum Failure: Error {
 /// `canvas`: how agent sessions read and change a board. It always acts as a named session, never as the owner.
 public enum Command {
     public static var defaultBoardsFolder: URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Game Canvas")
+        // The folder chosen in the app's settings, so both look in the same place.
+        if let chosen = UserDefaults(suiteName: "com.omerufuk.gamecanvas")?.string(forKey: "boardsFolder") { return URL(fileURLWithPath: chosen) }
+        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Game Canvas")
     }
 
     public static func run(_ arguments: [String], environment: [String: String], boardsFolder: URL = defaultBoardsFolder) -> CommandResult {

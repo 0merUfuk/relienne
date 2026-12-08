@@ -12,7 +12,7 @@ struct WelcomeView: View {
         VStack(spacing: 0) {
             Image(systemName: "rectangle.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(Theme.accent)
                 .frame(width: 66, height: 66).background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
-            Text("Add your first game").font(.system(size: 28, weight: .bold)).padding(.top, 18)
+            Text(model.cameFrom == nil ? "Add your first game" : "Add a game").font(.system(size: 28, weight: .bold)).padding(.top, 18)
             Text("Game Canvas keeps its own board file. Your game folders are only read.").foregroundStyle(.secondary).padding(.top, 8)
             if !found.isEmpty {
                 List(found, id: \.self, selection: $chosen) { folder in
@@ -28,6 +28,7 @@ struct WelcomeView: View {
             }
             Text("or drop a game folder anywhere in this window").font(.system(size: 12)).foregroundStyle(.tertiary).padding(.top, 14)
             HStack {
+                if let back = model.cameFrom { Button("Cancel") { model.host?.open(back) }.keyboardShortcut(.cancelAction) }
                 Button("Choose Folder…") { choose() }
                 Button("Continue") { if let chosen { model.scan(chosen) } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(chosen == nil)
             }.controlSize(.large).padding(.top, 20)
@@ -38,7 +39,8 @@ struct WelcomeView: View {
             model.scan(folder); return true
         }
         .task {
-            found = await Task.detached { Self.discover() }.value
+            let taken = Set(model.games.compactMap { $0.folder.map { URL(fileURLWithPath: $0).standardizedFileURL.path } })
+            found = await Task.detached { Self.discover() }.value.filter { !taken.contains($0.path) }
             if let suggested = model.suggestedGame?.standardizedFileURL {
                 if !found.contains(where: { $0.path == suggested.path }) { found.insert(suggested, at: 0) }
                 chosen = found.first { $0.path == suggested.path }
@@ -159,12 +161,15 @@ struct DecisionRow: View {
 struct DecisionReviewSheet: View {
     @Environment(AppModel.self) private var model
     let plan: ImportPlan
+    /// Going through old files: nothing starts ticked, since you may have passed these over on purpose.
+    var old = false
     @State private var ticked: [String: Status] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("New decisions in your game files").font(.system(size: 20, weight: .bold))
-            Text("Ticked: records that name their pictures, and locks. What you leave unticked is not asked again.")
+            Text(old ? "Decisions in your game files that aren't on the board" : "New decisions in your game files").font(.system(size: 20, weight: .bold))
+            Text(old ? "Tick the ones that still hold. A choice from an old log may have been replaced since."
+                     : "Ticked: records that name their pictures, and locks. What you leave unticked is not asked again.")
                 .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 4).padding(.bottom, 10)
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -178,12 +183,12 @@ struct DecisionReviewSheet: View {
                 Button("Tick All") { for d in plan.decisions where ticked[d.id] == nil { ticked[d.id] = d.status } }
                 Button("Untick All") { ticked = [:] }
                 Spacer()
-                Button("Later", role: .cancel) { model.reviewingDecisions = false }.keyboardShortcut(.cancelAction)
+                Button(old ? "Cancel" : "Later", role: .cancel) { model.reviewingDecisions = false; model.oldDecisions = nil }.keyboardShortcut(.cancelAction)
                 Button(ticked.isEmpty ? "Add None" : "Add \(ticked.count) Decision\(ticked.count == 1 ? "" : "s")") { model.decide(plan, ticked: ticked) }
                     .buttonStyle(.borderedProminent)
             }.padding(.top, 12)
         }
         .padding(22).frame(width: 780, height: 620)
-        .onAppear { ticked = Dictionary(uniqueKeysWithValues: plan.decisions.filter(\.startsTicked).map { ($0.id, $0.status) }) }
+        .onAppear { ticked = old ? [:] : Dictionary(uniqueKeysWithValues: plan.decisions.filter(\.startsTicked).map { ($0.id, $0.status) }) }
     }
 }

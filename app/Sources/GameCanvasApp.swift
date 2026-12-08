@@ -2,14 +2,16 @@ import SwiftUI
 
 @main
 struct GameCanvasApp: App {
-    @State private var model = AppModel()
+    @State private var host = AppHost()
+    private var model: AppModel { host.model }
 
     var body: some Scene {
         Window("Game Canvas", id: "main") {
             RootView()
                 .environment(model)
+                .id(ObjectIdentifier(model))
                 .frame(minWidth: 900, minHeight: 600)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.reload(); model.sync() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.findGames(); model.reload(); model.sync() }
                 #if DEBUG
                 .task { await Snapshot.run(model) }
                 .task { await ClickCheck.run(model) }
@@ -25,7 +27,7 @@ struct GameCanvasApp: App {
                 Divider()
                 Button("By Topic") { model.kind = .library; model.mode = .topic; model.openRound = nil }.keyboardShortcut("1", modifiers: [.control, .command])
                 Button("By Date") { model.kind = .library; model.mode = .date }.keyboardShortcut("2", modifiers: [.control, .command])
-                Toggle("Show Candidates", isOn: $model.showCandidates).keyboardShortcut("c", modifiers: [.shift, .command])
+                Toggle("Show Candidates", isOn: Binding(get: { model.showCandidates }, set: { model.showCandidates = $0 })).keyboardShortcut("c", modifiers: [.shift, .command])
                 Divider()
                 Button(model.showInspector ? "Hide Inspector" : "Show Inspector") { model.showInspector.toggle() }.keyboardShortcut("i", modifiers: [.option, .command])
                 Button("Activity") { model.showInspector = true; model.inspectorTab = 1 }.keyboardShortcut("a", modifiers: [.option, .command])
@@ -59,6 +61,6 @@ struct GameCanvasApp: App {
             }
         }
 
-        SwiftUI.Settings { AgentSettings().environment(model) }
+        SwiftUI.Settings { SettingsTabs().environment(model).id(ObjectIdentifier(model)) }
     }
 }

@@ -146,11 +146,23 @@ final class AppModel {
     @ObservationIgnored weak var canvasUndo: UndoManager?
 
     let options: LaunchOptions
-    init(options: LaunchOptions = .fromCommandLine()) {
+    /// Set while adding another game: the board to go back to.
+    @ObservationIgnored var cameFrom: URL?
+    @ObservationIgnored weak var host: AppHost?
+    var games: [GameEntry] = []
+    /// Decisions from the game files the owner asked to go through again.
+    var oldDecisions: ImportPlan?
+    @ObservationIgnored var lastAttention: Int?
+
+    init(options: LaunchOptions = .fromCommandLine(), board: URL? = nil, adding from: URL? = nil) {
         self.options = options
-        let remembered = options.board ?? UserDefaults.standard.string(forKey: "board").map { URL(fileURLWithPath: $0) }
+        if let from { cameFrom = from; findGames(); return }
+        let remembered = board ?? options.board ?? UserDefaults.standard.string(forKey: "board").map { URL(fileURLWithPath: $0) }
         if let remembered, FileManager.default.fileExists(atPath: remembered.appendingPathComponent("manifest.json").path) { open(remembered) }
+        else { findGames() }
     }
+
+    func stopWatching() { watcher?.stop(); watcher = nil }
 
     var suggestedGame: URL? { options.game }
     var topic: String? { if case .topic(let t) = sidebar { t } else { nil } }
@@ -168,6 +180,7 @@ final class AppModel {
             looks = [:]
             watcher = BoardWatcher([board]) { [weak self] in self?.reload() }
             stopSyncing()
+            findGames()
             reload(thenSync: true)
         } catch { errorMessage = "\(error)"; stage = .welcome }
     }
@@ -196,6 +209,7 @@ final class AppModel {
             (library, activity, moved, undoable, graph, purposes) = result
             arrangeGraph()
             loadCanvases()
+            attention()
             // Pick something on the first read; later, keep "nothing selected" if that's what it was.
             if (first && selection == nil) || selection.map({ library.all[$0] == nil || library.all[$0]?.isArchived == true }) == true {
                 selection = first ? library.decided().first?.id : nil
@@ -257,8 +271,9 @@ final class AppModel {
     func apply(_ plan: ImportPlan, _ choice: ImportChoice) {
         guard let gameFolder = pendingGame else { return }
         let name = Self.gameName(gameFolder)
-        let board = options.board ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Game Canvas/\(name).\(Product.packageExtension)")
+        // A test copy imports into the board it was given; another game gets its own beside it.
+        let asked = options.board.flatMap { cameFrom == nil && !FileManager.default.fileExists(atPath: $0.appendingPathComponent("manifest.json").path) ? $0 : nil }
+        let board = asked ?? boardsFolder.appendingPathComponent("\(name).\(Product.packageExtension)")
         stage = .importing(0, 1)
         let progress: @Sendable (Int, Int) -> Void = { [weak self] done, total in
             if done % 5 == 0 || done == total { Task { @MainActor in if case .importing = self?.stage { self?.stage = .importing(done, total) } } }
@@ -273,6 +288,7 @@ final class AppModel {
             }.value
             switch result {
             case .success(let report):
+                cameFrom = nil
                 open(board)
                 if !report.problems.isEmpty {
                     errorMessage = "Imported, but \(report.problems.count) things couldn't be saved:\n" + report.problems.prefix(6).joined(separator: "\n")

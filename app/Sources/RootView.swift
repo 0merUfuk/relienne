@@ -87,6 +87,9 @@ struct LibraryWindow: View {
         .sheet(item: $model.noteConflict) { NoteConflictSheet(conflict: $0) }
         .sheet(item: $model.purposeNaming) { PurposeNameSheet(naming: $0) }
         .sheet(isPresented: $model.reviewingDecisions) { if let review = model.newDecisions { DecisionReviewSheet(plan: review) } }
+        .sheet(isPresented: Binding(get: { model.oldDecisions != nil }, set: { if !$0 { model.oldDecisions = nil } })) {
+            if let review = model.oldDecisions { DecisionReviewSheet(plan: review, old: true) }
+        }
         .sheet(item: $model.lockRequest) { LockSheet(record: $0) }
         .sheet(item: $model.replaceRequest) { ReplaceSheet(record: $0) }
         .alert(model.unlockRequest.map { "Unlock “\($0.record.title)”?" } ?? "", isPresented: Binding(get: { model.unlockRequest != nil }, set: { if !$0 { model.unlockRequest = nil } }), presenting: model.unlockRequest) { request in

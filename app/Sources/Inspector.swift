@@ -218,6 +218,7 @@ private struct ActivityList: View {
     var body: some View {
         let words = model.words
         LazyVStack(alignment: .leading, spacing: 0) {
+            SessionNotesList()
             ForEach(model.activity, id: \.entry) { e in
                 HStack(alignment: .top, spacing: 10) {
                     Circle().fill(e.role == "owner" ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.tertiary)).frame(width: 7, height: 7).padding(.top, 5)
@@ -297,6 +298,34 @@ private struct UsedFor: View {
             }
             .padding(11).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10)).padding(.top, 12)
+        }
+    }
+}
+
+/// The latest lines sessions wrote to each other, when a notes file is chosen for this game.
+private struct SessionNotesList: View {
+    @Environment(AppModel.self) private var model
+    @State private var lines: [SessionNotes.Line] = []
+    @State private var open = true
+
+    var body: some View {
+        let file = model.sessionPermissions?.sessionNotes
+        VStack(alignment: .leading, spacing: 0) {
+            if file != nil && !lines.isEmpty {
+                DisclosureGroup(isExpanded: $open) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(line.text).font(.system(size: 12)).lineLimit(4).textSelection(.enabled).help(line.text)
+                            Text(shortDay(line.date) ?? line.date).font(Theme.fact).foregroundStyle(.tertiary)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                    }
+                } label: { Text("Session notes").font(.system(size: 12, weight: .semibold)) }
+                Divider().padding(.vertical, 6)
+            }
+        }
+        .task(id: "\(file ?? "")|\(model.activity.first?.entry ?? "")") {
+            guard let file else { lines = []; return }
+            lines = await Task.detached { SessionNotes.latest(in: URL(fileURLWithPath: file), limit: 8) }.value
         }
     }
 }

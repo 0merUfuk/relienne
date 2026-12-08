@@ -27,6 +27,7 @@ extension AppModel {
             guard ws.url == workspace?.url else { return sync() }
             if case .success(let report) = result {
                 newDecisions = report.review.decisions.isEmpty ? nil : report.review
+                attention()
                 watch(report.folders)
                 if report.waiting > 0 || report.modelsLeft > 0 {
                     // Models are drawn a few at a time; carry on shortly.
@@ -48,18 +49,20 @@ extension AppModel {
     func stopSyncing() {
         syncClock?.cancel(); syncClock = nil
         folderWatcher?.stop(); folderWatcher = nil
-        watchedFolders = []; newDecisions = nil; reviewingDecisions = false
+        watchedFolders = []; newDecisions = nil; reviewingDecisions = false; oldDecisions = nil
     }
 
     /// Records the ticked decisions, as yours. The others aren't offered again.
     func decide(_ review: ImportPlan, ticked: [String: Status]) {
         guard let ws = workspace else { return }
         reviewingDecisions = false
+        oldDecisions = nil
         newDecisions = nil
         do {
             let report = try Sync.decide(review, ticked: ticked, in: ws)
             if !report.problems.isEmpty { errorMessage = report.problems.prefix(6).joined(separator: "\n") }
         } catch { errorMessage = "\(error)" }
         reload()
+        sync()
     }
 }
