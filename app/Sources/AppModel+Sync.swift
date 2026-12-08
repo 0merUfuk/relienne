@@ -24,6 +24,7 @@ extension AppModel {
         Task {
             let result = await Task.detached(priority: .utility) { Result { try Sync.run(ws) } }.value
             syncing = false
+            guard case .ready = stage else { return }
             guard ws.url == workspace?.url else { return sync() }
             if case .success(let report) = result {
                 newDecisions = report.review.decisions.isEmpty ? nil : report.review
