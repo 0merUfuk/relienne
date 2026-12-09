@@ -6,7 +6,7 @@ struct GameCanvasApp: App {
     private var model: AppModel { host.model }
 
     var body: some Scene {
-        Window("Game Canvas", id: "main") {
+        Window("Relienne", id: "main") {
             RootView()
                 .environment(model)
                 .id(ObjectIdentifier(model))

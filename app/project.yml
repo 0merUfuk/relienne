@@ -10,6 +10,10 @@ targets:
     type: application
     platform: macOS
     sources: [Sources, Resources]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleIconFile: AppIcon.icns
     dependencies:
       - package: BoardCore
         product: BoardCore
@@ -17,14 +21,14 @@ targets:
         product: BoardImport
     settings:
       base:
-        PRODUCT_NAME: Game Canvas          # working name; the real one comes after the app is finished
+        PRODUCT_NAME: Relienne
         PRODUCT_MODULE_NAME: GameCanvas
         PRODUCT_BUNDLE_IDENTIFIER: com.omerufuk.gamecanvas
         SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Game Canvas
+        INFOPLIST_KEY_CFBundleDisplayName: Relienne
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
-        INFOPLIST_KEY_NSDocumentsFolderUsageDescription: Game Canvas keeps your boards in Documents.
+        INFOPLIST_KEY_NSDocumentsFolderUsageDescription: Relienne keeps your boards in Documents.
         MARKETING_VERSION: "0.2"
         CURRENT_PROJECT_VERSION: 1
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

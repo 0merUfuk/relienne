@@ -10,7 +10,7 @@ Use the signed test copy and disposable boards. Record the input used and the re
 - [ ] Second monitor. Move and resize the window, then reopen it. Check Library, Purpose and Canvas on the narrow and short layouts, with and without the inspector.
 - [ ] Library and Purpose. Use typing and clear search, version groups, Same Round, Looks Like This, and Purpose navigation. Try drag-to-approach and the right-click actions on the copied board.
 - [ ] Canvas. Check tabs reflect the displayed view. Try Graph modes, a labelled join, and layouts with dragging, note editing, grouping, shortcuts and Undo/Redo.
-- [ ] Media and source links. Try Space and double-click for video and models, then Open Folder, Decision Page and Comparison Page.
+- [x] Media and source links. Try Space and double-click for video and models, then Open Folder, Decision Page and Comparison Page.
 - [ ] Owner actions. Try Finder drag-and-drop and the Add, Choose, Lock, Replace, Archive and Undo interactions on the copies.
 - [ ] Activity and Settings. Check Session notes, arrival counts, Needs You, conflict handling, appearance, change boards folder, paused watching, worktree scanning, locked copies and old-file review. Verify the Dock badge and a silent notification while the test app is in the background.
 
@@ -29,3 +29,16 @@ Signed test app and isolated preferences at `build/f6/`, with a copied Skyscrape
 | Activity and Settings | Selected the fixture’s own markdown file and saw its dated entry under Session notes. A fixture question counted as exactly one in Needs You. Two added media records produced the arrival line “…and 1 more change.” | Conflict handling, appearance, boards folder, paused watching, locked copies, old-file review, Dock badge and silent background notification. |
 
 Both disposable boards returned zero problems from `canvas check`. The full F6 checklist is open. The screen control returned `input_required did not complete within 10 MRTR rounds` during the first double-click attempt, so that interaction has no pass.
+
+## Relienne Release screen pass on 9 December 2026
+
+The guarded Release build succeeded, all 148 Swift tests passed, and macOS verified both the production bundle and the separately signed `build/f6/Relienne F6.app`. The approved icon file matches its bundled resource byte for byte. Relienne opened a disposable board and appeared in the app menu.
+
+| Area | Verified | Still open |
+|---|---|---|
+| Window | System Information still listed only the built-in LCD. The 800 × 572 compact pass above already covers the window size. | Move and reopen on a second physical display. |
+| Media and links | Space opened the converted model from the older test build. Relienne double-click opened `02-f6-video.mp4` and `03-f6-model.usdz` in real Quick Look panels. Open Folder selected `iter-01` in Finder. Safari received the exact public fixture Decision Page and the synthetic Comparison Page URL. | — |
+| Owner actions | Chosen persisted for the fixture video. Lock changed the fixture decision to Locked. Archiving the fixture model removed it, and Cmd-Z brought it back. | Add, Finder drop and completing Replace. |
+| Activity and Settings | Paused watching, changed the locked-copy setting, chose Light, picked an alternate fixture boards folder, and saw that folder and appearance restored after relaunch. The empty old-file review showed a clear result. | Conflict handling, review with pending items, verifying a protected original after moving it, Dock badge and silent background notification. |
+
+The screen integration timed out during testing and reported user interaction during the Replace attempt. No pass was recorded for Replace. All three fixture boards were checked after this pass. The installed app and live board were outside this pass.

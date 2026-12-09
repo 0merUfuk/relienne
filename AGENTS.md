@@ -68,10 +68,10 @@ Checking by screen:
 - Simulated clicks are not proof. A background accessibility press on the search field's ✕ does not clear it, and click checks fail under a locked screen even on good builds.
 - The Debug click check's `graph` step fits the view itself, so judge centring with real clicks.
 
-## Right now (2026-12-08)
+## Right now (2026-12-09)
 
-- F1–F3 are installed. The F4/F5 candidate is on `f4-screens`, in `build/f4-worktree`. It has compiled and was checked on board copies. Keep the installed app at F1–F3 until the real-window pass.
-- F4 adds a “Session notes” list under Activity. The Decision Page button was already on main. The fixture imported a second game, switched both ways, reopened with its own settings, and refused a different source folder with the same name.
-- F5 remembers each board's view and inspector preference. The fixture recorded Library, Purpose, and Canvas at 850×572. The app's own pictures omit parts of system glass. Use the actual screen to judge the selected tab, readability and reopening on the second display.
-- Still check by real mouse or keyboard: adding/switching games and Settings, a silent background notification, the two media Quick Look inputs, Open Folder, Comparison Page, the arrival count, and the tab-highlight discrepancy. Run the rest of the F6 checklist during the same pass.
-- Resource guard recovered on the owner's approval. Nine missing-cache run records and twelve associated receipts are preserved in `~/Library/Application Support/local-resource-guard/backup-2026-12-08-missing-caches-181936`. `resource-guard status` and a guarded smoke command succeeded; guarded builds ran afterwards.
+- The owner approved the **Relienne** name and the five-node logo. The guarded Release candidate is `build/DerivedData-release/Build/Products/Release/Relienne.app` in the `f4-screens` worktree. It uses the existing bundle identifier, default boards directory, file format and `canvas` CLI name.
+- F1–F3 are installed. F4/F5 has compiled, and Release has 148 passing Swift tests. Keep the installed app at F1–F3 until the F6 real-window checklist is complete. [Screen checklist and evidence](docs/mouse-pass.md).
+- F6 uses a separately signed `build/f6/Relienne F6.app` and disposable boards. A second physical display was unavailable. Never use the fixture settings on the live board.
+- The guard is admitting work. The owner approved recovery on 8 December. Dated recovery backup: `~/Library/Application Support/local-resource-guard/backup-2026-12-08-missing-caches-181936`. For exit 75, wait and check the active jobs and the specific guard error.
+- F7 requires the owner's yes before notifying game chats or changing their instructions. F8 requires the owner's yes before sending backups off this Mac.

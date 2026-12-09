@@ -13,7 +13,7 @@ struct WelcomeView: View {
             Image(systemName: "rectangle.on.rectangle.angled").font(.system(size: 30)).foregroundStyle(Theme.accent)
                 .frame(width: 66, height: 66).background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
             Text(model.cameFrom == nil ? "Add your first game" : "Add a game").font(.system(size: 28, weight: .bold)).padding(.top, 18)
-            Text("Game Canvas keeps its own board file. Your game folders are only read.").foregroundStyle(.secondary).padding(.top, 8)
+            Text("Relienne keeps its own board file. Your game folders are only read.").foregroundStyle(.secondary).padding(.top, 8)
             if !found.isEmpty {
                 List(found, id: \.self, selection: $chosen) { folder in
                     HStack {

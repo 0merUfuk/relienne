@@ -4,3 +4,4 @@ DerivedData/
 *.xcodeproj/
 .build/
 app/GameCanvas.xcodeproj/
+/app/Info.plist

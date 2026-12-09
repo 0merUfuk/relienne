@@ -27,7 +27,7 @@ struct RootView: View {
             }
         }
         .quickLookPreview($model.quickLook, in: model.quickLookItems)
-        .alert("Game Canvas", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
+        .alert("Relienne", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(model.errorMessage ?? "") }
     }
