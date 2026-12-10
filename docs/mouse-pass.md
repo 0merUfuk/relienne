@@ -68,3 +68,7 @@ macOS reported two external displays, G24F 2 and portrait G25F2. Window → Move
 - Dragging a picture onto a Purpose approach did not produce a recorded move in the first attempt. A retry returned `noWindowsAvailable`; it remains unverified.
 - A fixture background activity increased Needs You to 4. A silent notification and Dock badge were not observed and remain unverified.
 - All 148 Swift tests passed (45 + 86 + 17). Both modified fixture boards returned zero problems.
+
+## Finder drop retry on 10 December 2026
+
+Finder and an experimental test app were tiled alongside one another, and the fixture image was dragged toward the disposable Second Game library twice. No import appeared: `canvas find --text f6-finder-drop` returned `total: 0`. These attempts do not establish whether the drop handler failed or the screen-control drag missed its target; Finder drop remains unverified. The experimental app was not installed.

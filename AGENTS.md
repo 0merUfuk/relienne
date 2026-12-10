@@ -73,6 +73,6 @@ Checking by screen:
 - The owner approved the **Relienne** name and the five-node logo. The guarded Release candidate is `build/DerivedData-release/Build/Products/Release/Relienne.app` in the `f4-screens` worktree. It uses the existing bundle identifier, default boards directory, file format and `canvas` CLI name.
 - F1–F3 are installed. F4/F5 has compiled, and Release has 148 passing Swift tests. Keep the installed app at F1–F3 until the F6 real-window checklist is complete. [Screen checklist and evidence](docs/mouse-pass.md).
 - F6 found a search/Purpose tab mismatch. An attempted correction was reverted after it interrupted typing. Resolve it before the F6 checklist is complete. Secondary-display restoration was corrected and tested on a disposable copy.
-- F6 uses a separately signed `build/f6/Relienne F6.app` and disposable boards. A second physical display was unavailable. Never use the fixture settings on the live board.
+- F6 uses separately signed test apps under `build/f6/` and disposable boards. The second physical display is now available and its restore fix was checked there. Never use the fixture settings on the live board.
 - The guard is admitting work. The owner approved recovery on 8 December. Dated recovery backup: `~/Library/Application Support/local-resource-guard/backup-2026-12-08-missing-caches-181936`. For exit 75, wait and check the active jobs and the specific guard error.
 - F7 requires the owner's yes before notifying game chats or changing their instructions. F8 requires the owner's yes before sending backups off this Mac.
