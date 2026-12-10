@@ -42,3 +42,14 @@ The guarded Release build succeeded, all 148 Swift tests passed, and macOS verif
 | Activity and Settings | Paused watching, changed the locked-copy setting, chose Light, picked an alternate fixture boards folder, and saw that folder and appearance restored after relaunch. The empty old-file review showed a clear result. | Conflict handling, review with pending items, verifying a protected original after moving it, Dock badge and silent background notification. |
 
 The screen integration timed out during testing and reported user interaction during the Replace attempt. No pass was recorded for Replace. All three fixture boards were checked after this pass. The installed app and live board were outside this pass.
+
+## Additional fixture pass on 10 December 2026
+
+- Add Pictures imported `f6-picker.png`, confirmed with `canvas find`.
+- Replace changed the disposable model to superseded and created a `replaces` link to the fixture picture.
+- A concurrent CLI edit while the note was being edited produced a conflict sheet with both texts. Keep Both produced two visible note cards.
+- Shift-selected both note cards and Command-G created a frame containing both. Right-click exposed Edit Note and Remove from Canvas.
+- Graph Outline rendered the selected Tools topic. Around it reported that a selection was required.
+- Old-file review listed the synthetic fixture decision unchecked.
+- Coordinate clicks and drags returned `noWindowsAvailable` even when the accessibility tree showed the window. A later window query returned `timeoutReached`, including after reconnecting the computer-use session. Finder drop, graph join, card dragging, and the silent-notification check remain open.
+- The second physical display check remains open. All activity used the disposable fixture; `canvas check` reported no problems afterward.
