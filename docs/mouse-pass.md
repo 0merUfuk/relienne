@@ -53,3 +53,7 @@ The screen integration timed out during testing and reported user interaction du
 - Old-file review listed the synthetic fixture decision unchecked.
 - Coordinate clicks and drags returned `noWindowsAvailable` even when the accessibility tree showed the window. A later window query returned `timeoutReached`, including after reconnecting the computer-use session. Finder drop, graph join, card dragging, and the silent-notification check remain open.
 - The second physical display check remains open. All activity used the disposable fixture; `canvas check` reported no problems afterward.
+
+## Second-display retry on 10 December 2026
+
+macOS reported two external displays, G24F 2 and portrait G25F2. Window → Move to G25F2 moved the fixture app onto the portrait display and its graph was visible there. After quitting and reopening, the Window menu again offered Move to G25F2, suggesting the app reopened on the main display. Retried once with the same result. The recorded frame after the second move identified G25F2. The restore-to-display check remains open.
