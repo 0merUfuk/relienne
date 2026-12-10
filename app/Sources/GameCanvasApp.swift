@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct GameCanvasApp: App {
     @State private var host = AppHost()
+    private let savedWindowFrame = UserDefaults.standard.string(forKey: "NSWindow Frame main")
     private var model: AppModel { host.model }
 
     var body: some Scene {
@@ -11,6 +12,7 @@ struct GameCanvasApp: App {
                 .environment(model)
                 .id(ObjectIdentifier(model))
                 .frame(minWidth: 800, minHeight: 520)
+                .background(RestoreWindow(savedFrame: savedWindowFrame))
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.findGames(); model.reload(); model.sync() }
                 #if DEBUG
                 .task { await Snapshot.run(model) }

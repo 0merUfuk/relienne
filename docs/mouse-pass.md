@@ -57,3 +57,14 @@ The screen integration timed out during testing and reported user interaction du
 ## Second-display retry on 10 December 2026
 
 macOS reported two external displays, G24F 2 and portrait G25F2. Window → Move to G25F2 moved the fixture app onto the portrait display and its graph was visible there. After quitting and reopening, the Window menu again offered Move to G25F2, suggesting the app reopened on the main display. Retried once with the same result. The recorded frame after the second move identified G25F2. The restore-to-display check remains open.
+
+## Further pass on 10 December 2026
+
+- Fixed secondary-display restore in the Release candidate. Moving the signed fixture window to G25F2, quitting and reopening left it on G25F2, as shown by Window → Move to G24F 2. An invalid off-screen saved frame reopened visibly on an available display.
+- A real mouse drag moved a fixture note. A drag between graph dots created “F6 visual reference”; `canvas graph --around f6-page` returned the labelled drawn connection.
+- Enabled protected copies on the disposable board, verified the protected video matched its original, moved the fixture original, and opened the protected copy in Quick Look.
+- Clicked the real search-clear button and saw six results return to the full Library. Clicked a second version and the inspector changed to its distinct filename.
+- Starting in Purpose, entering a search and selecting Purpose can leave search results visible beneath the Purpose tab. An attempted fix interrupted typing, so it was reverted. This remains open.
+- Dragging a picture onto a Purpose approach did not produce a recorded move in the first attempt. A retry returned `noWindowsAvailable`; it remains unverified.
+- A fixture background activity increased Needs You to 4. A silent notification and Dock badge were not observed and remain unverified.
+- All 148 Swift tests passed (45 + 86 + 17). Both modified fixture boards returned zero problems.
