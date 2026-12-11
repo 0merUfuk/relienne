@@ -14,8 +14,6 @@ struct LibraryContent: View {
                         RoundView(round: round)
                     } else if let id = model.lookAlikeOf, let art = model.library.all[id] {
                         LookAlikeView(art: art)
-                    } else if model.kind == .purpose {
-                        SearchView()
                     } else {
                         Picker("Arrange", selection: $model.mode) { ForEach(LibraryMode.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                             .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -26,8 +24,12 @@ struct LibraryContent: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .focusable().focused($focused).focusEffectDisabled()
-            .onAppear { focused = true }
-            .onChange(of: model.selection) { _, new in focused = true; if let new { withAnimation { proxy.scrollTo(new) } } }
+            .onAppear { if !model.searching && !model.editingTextInWindow { focused = true } }
+            .onChange(of: model.selection) { _, new in
+                if !model.searching && !model.editingTextInWindow { focused = true }
+                if let new { withAnimation { proxy.scrollTo(new) } }
+            }
+            .onChange(of: model.wallFocusRequest) { _, _ in focused = true }
             .onChange(of: model.mode) { _, mode in
                 guard let selection = model.selection else { return }
                 let target = mode == .date ? model.library.round(of: selection) : selection
@@ -175,11 +177,12 @@ struct Card: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .gesture(TapGesture(count: 2).onEnded { model.selection = record.id; model.toggleQuickLook() })
-        .simultaneousGesture(TapGesture().onEnded { model.selection = record.id })
+        .gesture(TapGesture(count: 2).onEnded { model.focusWall(selecting: record.id); model.toggleQuickLook() })
+        .simultaneousGesture(TapGesture().onEnded { model.focusWall(selecting: record.id) })
         .contextMenu {
             Button("Quick Look") { model.selection = record.id; model.toggleQuickLook() }
             Button("Show in Finder") { model.selection = record.id; model.revealSelection() }
+            Button("Copy for Chat") { model.selection = record.id; model.copyForChat(record) }
             if let art = pictures.first {
                 Divider()
                 if model.library.round(of: art.id) != nil { Button("Same Round") { model.selection = record.id; model.showRound(of: art) } }
@@ -253,8 +256,8 @@ struct RoundRow: View {
         .padding(.vertical, 15)
         .background(model.selection.flatMap(model.library.round(of:)) == round.id ? Color.primary.opacity(0.05) : .clear)
         .contentShape(Rectangle())
-        .gesture(TapGesture(count: 2).onEnded { model.openRound = round.id; model.selection = round.id })
-        .simultaneousGesture(TapGesture().onEnded { model.selection = round.id })
+        .gesture(TapGesture(count: 2).onEnded { model.openRound = round.id; model.focusWall(selecting: round.id) })
+        .simultaneousGesture(TapGesture().onEnded { model.focusWall(selecting: round.id) })
     }
 
     private func rank(_ r: Record) -> Int { r.status == .locked ? 0 : r.status == .chosen ? 1 : 2 }

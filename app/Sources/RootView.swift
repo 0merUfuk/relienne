@@ -46,7 +46,7 @@ struct LibraryWindow: View {
             Group {
                 if model.kind == .canvas {
                     if model.canvasMode == .graph { GraphScreen() } else { CanvasScreen() }
-                } else if model.kind == .purpose && !model.searching {
+                } else if model.kind == .purpose {
                     PurposeScreen()
                 } else if model.sidebar == .needsYou && !model.searching {
                     NeedsList()

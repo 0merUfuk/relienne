@@ -205,8 +205,30 @@ struct PictureDrop: DropDelegate {
     }
 
     private static func url(from provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { continuation in
+        if let url = await loadFileURLItem(from: provider) { return url }
+        return await withCheckedContinuation { continuation in
             _ = provider.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+        }
+    }
+
+    private static func loadFileURLItem(from provider: NSItemProvider) async -> URL? {
+        guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return nil }
+        return await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                let resolved: URL?
+                if let url = item as? URL {
+                    resolved = url
+                } else if let data = item as? Data {
+                    resolved = URL(dataRepresentation: data, relativeTo: nil)
+                        ?? String(data: data, encoding: .utf8).flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                } else if let text = item as? String {
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    resolved = URL(string: trimmed) ?? URL(fileURLWithPath: trimmed)
+                } else {
+                    resolved = nil
+                }
+                continuation.resume(returning: resolved)
+            }
         }
     }
 }

@@ -37,8 +37,25 @@ final class AppModel {
     /// Pictures whose original can't be found right now.
     private(set) var moved: Set<String> = []
 
-    var sidebar: SidebarChoice? = .everything { didSet { openRound = nil; lookAlikeOf = nil; if sidebar != oldValue { aroundOverride = nil } } }
-    var kind: ViewKind = .library
+    var sidebar: SidebarChoice? = .everything {
+        didSet {
+            openRound = nil; lookAlikeOf = nil
+            if sidebar != oldValue {
+                aroundOverride = nil
+                if sidebar == .needsYou {
+                    if kind != .library { kind = .library }
+                    if !search.isEmpty { search = "" }
+                }
+            }
+        }
+    }
+    var kind: ViewKind = .library {
+        didSet {
+            if kind == .purpose && oldValue != .purpose && !search.isEmpty {
+                search = ""
+            }
+        }
+    }
     var canvasMode: CanvasMode = .graph
     // The graph. See AppModel+Graph.swift.
     var graph = BoardGraph(items: [], links: [])
@@ -76,7 +93,17 @@ final class AppModel {
     var selectedLink: String?
     var openRound: String?
     /// Typing starts a fresh look: whatever was opened from the last results is closed.
-    var search = "" { didSet { if search != oldValue { openRound = nil; lookAlikeOf = nil; showTextures = false } } }
+    var search = "" {
+        didSet {
+            if search != oldValue {
+                openRound = nil; lookAlikeOf = nil; showTextures = false
+                if searching {
+                    if kind == .purpose { kind = .library }
+                    if kind == .library && sidebar == .needsYou { sidebar = .everything }
+                }
+            }
+        }
+    }
     var searching: Bool { !Search.words(search).isEmpty }
     var showTextures = false
     /// The picture whose look-alikes are on screen.
@@ -101,6 +128,15 @@ final class AppModel {
     var errorMessage: String?
     /// The order cards appear on screen, so the arrow keys can step through them.
     var visibleOrder: [String] = []
+    var wallFocusRequest = 0
+
+    var editingTextInWindow: Bool { NSApp.keyWindow?.firstResponder is NSTextView }
+
+    func focusWall(selecting id: String) {
+        if NSApp.keyWindow?.firstResponder is NSTextView { NSApp.keyWindow?.makeFirstResponder(nil) }
+        selection = id
+        wallFocusRequest += 1
+    }
 
     // Canvas. See AppModel+Canvas.swift.
     var boards: [Record] = []
@@ -397,6 +433,44 @@ final class AppModel {
         return u
     }
     func openPage() { if let u = Self.webLink(selected) { NSWorkspace.shared.open(u) } }
+
+    /// Copies a concise reference block (game, id, status, round, file path, purpose, CLI command) for pasting into a game chat.
+    func copyForChat(_ target: Record? = nil) {
+        guard let record = target ?? selected else { return }
+        let text = chatSummary(for: record)
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        show(Notice(id: "copied-\(record.id)", title: "Copied for chat", detail: record.title, item: nil, undo: nil))
+    }
+
+    func chatSummary(for record: Record) -> String {
+        var lines: [String] = []
+        let status = record.status?.rawValue ?? record.type?.rawValue ?? "item"
+        lines.append("[\(game)] \(record.title) (\(status)) — \(record.id)")
+        let round = record["iteration"]?.stringValue ?? library.pictures(of: record).first?["iteration"]?.stringValue
+        let meta = [round.map { "Round: \($0)" }, record.topic.map { "Topic: \($0)" }].compactMap { $0 }
+        if !meta.isEmpty { lines.append(meta.joined(separator: " · ")) }
+        if let first = files(of: record).first {
+            let note = workspace.map { ws in
+                switch ws.original(of: first.art) {
+                case .original: ""
+                case .kept: " (protected copy)"
+                case .missing: " (saved preview)"
+                }
+            } ?? ""
+            lines.append("File: \(first.url.path)\(note)")
+        }
+        if record.type == .art {
+            let paths = purposes.paths(containing: record).map {
+                "\(PurposeTree.job($0) ?? "") → \(PurposeTree.part($0)) → \($0.title)"
+            }
+            if !paths.isEmpty { lines.append("Purpose: " + paths.joined(separator: "; ")) }
+        }
+        if let page = Self.webLink(record) { lines.append("Page: \(page.absoluteString)") }
+        lines.append("CLI: canvas get \(record.id) --game \"\(game)\" --json")
+        return lines.joined(separator: "\n")
+    }
 
     /// Called when the cards on screen change, so the inspector never shows something that isn't there.
     func show(_ ids: [String]) {

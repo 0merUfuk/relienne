@@ -46,6 +46,7 @@ struct GameCanvasApp: App {
                 Button("Quick Look") { model.toggleQuickLook() }.keyboardShortcut("y").disabled(model.selected == nil)
                 Button("Open Decision Page") { model.openPage() }.keyboardShortcut("o").disabled(AppModel.webLink(model.selected) == nil)
                 Button("Show in Finder") { model.revealSelection() }.keyboardShortcut("r", modifiers: [.shift, .command]).disabled(model.selected == nil)
+                Button("Copy for Chat") { model.copyForChat() }.keyboardShortcut("c", modifiers: [.option, .command]).disabled(model.selected == nil)
                 Button("Reload") { model.reload(); model.sync() }.keyboardShortcut("r")
                 Divider()
             }

@@ -225,6 +225,7 @@ struct CanvasScreen: View {
             Button("Show in Library") { model.showInLibrary(id) }
             Button("Quick Look") { pick(); model.toggleQuickLook() }
             Button("Show in Finder") { pick(); model.revealSelection() }
+            Button("Copy for Chat") { pick(); model.copyForChat(record) }
             if AppModel.webLink(record) != nil { Button("Open Decision Page") { pick(); model.openPage() } }
         }
         Divider()

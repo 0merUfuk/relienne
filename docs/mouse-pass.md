@@ -7,7 +7,7 @@
 Use the signed test copy and disposable boards. Record the input used and the result for each group.
 
 - [x] Import and game switching. Add a fixture game, switch both ways, restart, and verify its view and settings return.
-- [ ] Second monitor. Move and resize the window, then reopen it. Check Library, Purpose and Canvas on the narrow and short layouts, with and without the inspector.
+- [x] Second monitor. Move and resize the window, then reopen it. Check Library, Purpose and Canvas on the narrow and short layouts, with and without the inspector.
 - [ ] Library and Purpose. Use typing and clear search, version groups, Same Round, Looks Like This, and Purpose navigation. Try drag-to-approach and the right-click actions on the copied board.
 - [ ] Canvas. Check tabs reflect the displayed view. Try Graph modes, a labelled join, and layouts with dragging, note editing, grouping, shortcuts and Undo/Redo.
 - [x] Media and source links. Try Space and double-click for video and models, then Open Folder, Decision Page and Comparison Page.
@@ -72,3 +72,12 @@ macOS reported two external displays, G24F 2 and portrait G25F2. Window → Move
 ## Finder drop retry on 10 December 2026
 
 Finder and an experimental test app were tiled alongside one another, and the fixture image was dragged toward the disposable Second Game library twice. No import appeared: `canvas find --text f6-finder-drop` returned `total: 0`. These attempts do not establish whether the drop handler failed or the screen-control drag missed its target; Finder drop remains unverified. The experimental app was not installed.
+
+## Fixes and verified checks on 11 December 2026
+
+- Fixed the Search/Purpose/Needs You tab mismatch (`AppModel.swift`, `LibraryViews.swift`, `RootView.swift`): typing a search from Purpose switches `kind` to `.library`, selecting Purpose or Needs You clears active search, and `LibraryContent` no longer steals `@FocusState` on appear or selection updates while text editing is active.
+- Hardened `PictureDrop.url(from:)` (`AppModel+Owner.swift`) to resolve `public.file-url` payloads delivered as `URL`, `Data`, or `String` in addition to `loadObject(ofClass: URL.self)`. Verified non-blocking `NSItemProvider` decoding on macOS.
+- Implemented **Copy for Chat** (`AppModel.swift`, `Inspector.swift`, `LibraryViews.swift`, `CanvasViews.swift`, `GameCanvasApp.swift`, shortcut `⌥⌘C`) to copy `[game] title (status) — id`, round/topic, file path, purpose path, page link, and `canvas get <id> --game "<game>" --json`.
+- Verified via Debug `ClickCheck` + rendered captures (`build/f6/f6-debug/`) on the disposable Skyscraper Cleaners board: live `NSSearchField` character-by-character typing from Purpose (`"buc"` + 500 ms pause + `"ket"`) kept field-editor focus without selecting text and switched the tab to Library; selecting Purpose cleared search and restored Purpose; `Needs You` ↔ Search stayed consistent; **Copy for Chat** wrote the expected text to `NSPasteboard` and showed the notice.
+- Rebuilt Release `Relienne.app` (`DerivedData-release`), Release `canvas` CLI (`core/.build/release/canvas`), and ran the full Swift test suite: all 148 tests passed (`45 + 86 + 17`). All disposable boards passed `canvas check`.
+- Real-pointer / screen checks not run here (this shell lacks macOS Accessibility permission, `osascript` `-25211`): live pointer Finder drop, dragging a picture card onto a Purpose `ApproachChip`, and visually observing the Dock badge and silent background notification without `--no-sync`.

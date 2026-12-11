@@ -246,6 +246,45 @@ enum ClickCheck {
                 if let art = model.selected, let to = model.purposes.approaches.first(where: { $0.title == w.dropFirst().joined(separator: " ") }) { model.putPicture(art, in: to.id, from: model.purposePath.approach?.id) } else { print("nothing to move") }
             case "looks": if let r = model.selected, let art = model.library.pictures(of: r).first { model.showLookAlikes(of: art) } else { print("nothing selected") }
             case "same-round": if let r = model.selected, let art = model.library.pictures(of: r).first { model.showRound(of: art) } else { print("nothing selected") }
+            case "copy-chat":
+                model.copyForChat()
+                print("clipboard=\(NSPasteboard.general.string(forType: .string)?.replacingOccurrences(of: "\n", with: " | ") ?? "")")
+            case "type-search":
+                func findSearch(_ view: NSView) -> NSSearchField? {
+                    (view as? NSSearchField) ?? view.subviews.lazy.compactMap { findSearch($0) }.first
+                }
+                guard let root = window.contentView?.superview, let sf = findSearch(root) else {
+                    print("FAIL: no NSSearchField found")
+                    exit(1)
+                }
+                window.makeKeyAndOrderFront(nil)
+                window.makeFirstResponder(sf)
+                try? await Task.sleep(for: .milliseconds(150))
+                let word = w.dropFirst().joined(separator: " ")
+                let half = word.index(word.startIndex, offsetBy: max(1, word.count / 2))
+                for (partIndex, chunk) in [String(word[..<half]), String(word[half...])].enumerated() {
+                    for ch in chunk {
+                        if let editor = window.firstResponder as? NSTextView {
+                            editor.insertText(String(ch), replacementRange: editor.selectedRange())
+                        } else {
+                            print("FAIL: lost search field focus before '\(ch)', firstResponder=\(String(describing: window.firstResponder))")
+                            exit(1)
+                        }
+                        try? await Task.sleep(for: .milliseconds(40))
+                    }
+                    if partIndex == 0 { try? await Task.sleep(for: .milliseconds(500)) }
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let editor = window.firstResponder as? NSTextView,
+                      editor.string == word,
+                      editor.selectedRange().length == 0,
+                      model.kind == .library else {
+                    let cur = (window.firstResponder as? NSTextView)?.string ?? "not-editing"
+                    let sel = (window.firstResponder as? NSTextView)?.selectedRange() ?? NSRange()
+                    print("FAIL: search typing state cur=\(cur) sel=\(sel) kind=\(model.kind.rawValue)")
+                    exit(1)
+                }
+                print("PASS: typed \"\(word)\" from Purpose without losing focus or selecting text")
             case "wait": try? await Task.sleep(for: .seconds(Double(w[1]) ?? 1)); continue
             default: print("unknown step \(line)"); continue
             }
@@ -380,7 +419,7 @@ enum ClickCheck {
         }
         if m.searching {
             let f = m.library.results(topic: m.topic, search: m.search)
-            return "Search “\(m.search)” | decided \(f.decided.count) pictures \(f.pictures.count) from-rounds \(f.fromRounds.count) textures \(f.textures.count) | round \(m.openRound ?? "-") | selected \(what)"
+            return "\(m.kind.rawValue) | Search “\(m.search)” | decided \(f.decided.count) pictures \(f.pictures.count) from-rounds \(f.fromRounds.count) textures \(f.textures.count) | round \(m.openRound ?? "-") | selected \(what)"
         }
         if let id = m.lookAlikeOf, let art = m.library.all[id] { return "Looks like “\(art.title)” | \(m.library.lookAlikes(of: art, looks: m.looks).count) found | selected \(what)" }
         return "\(m.kind.rawValue) | \(m.mode.rawValue) | topic \(m.topic ?? "all") | round \(m.openRound ?? "-") | inspector \(m.showInspector ? "tab \(m.inspectorTab)" : "hidden") | quicklook \(quick) | selected \(what)"

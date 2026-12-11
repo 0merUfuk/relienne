@@ -110,6 +110,7 @@ private struct Info: View {
         }
         if AppModel.webLink(record) != nil { Button("Decision Page ↗") { model.openPage() }.fixedSize() }
         if !pictures.isEmpty { Button("Show in Finder") { model.revealSelection() }.fixedSize() }
+        Button("Copy for Chat") { model.copyForChat(record) }.fixedSize()
     }
 
     private var roundID: String? { record["iteration"]?.stringValue ?? model.library.pictures(of: record).first?["iteration"]?.stringValue }
