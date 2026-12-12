@@ -81,3 +81,10 @@ Finder and an experimental test app were tiled alongside one another, and the fi
 - Verified via Debug `ClickCheck` + rendered captures (`build/f6/f6-debug/`) on the disposable Skyscraper Cleaners board: live `NSSearchField` character-by-character typing from Purpose (`"buc"` + 500 ms pause + `"ket"`) kept field-editor focus without selecting text and switched the tab to Library; selecting Purpose cleared search and restored Purpose; `Needs You` ↔ Search stayed consistent; **Copy for Chat** wrote the expected text to `NSPasteboard` and showed the notice.
 - Rebuilt Release `Relienne.app` (`DerivedData-release`), Release `canvas` CLI (`core/.build/release/canvas`), and ran the full Swift test suite: all 148 tests passed (`45 + 86 + 17`). All disposable boards passed `canvas check`.
 - Real-pointer / screen checks not run here (this shell lacks macOS Accessibility permission, `osascript` `-25211`): live pointer Finder drop, dragging a picture card onto a Purpose `ApproachChip`, and visually observing the Dock badge and silent background notification without `--no-sync`.
+
+## Closure pass on 12 December 2026
+
+- Signed test app: `build/f6/f6-test/Relienne F6.app` (`com.omerufuk.gamecanvas.f6`), opened with `--no-sync` on `build/f6/verify-boards/Skyscraper Cleaners.gamecanvas`.
+- In Purpose, typed `buc`, paused, and typed `ket`: Library became selected, 45 results appeared, and the field still held `bucket` with focus. Moved the caret left twice and typed `z`: the field read `buckzet` and showed zero results. Selecting Purpose cleared the field and restored the Purpose view.
+- Two attempts to drag a fixture picture onto an approach failed at screen control with `noWindowsAvailable`; no application result is claimed. Finder drop, Purpose drag, Dock badge and silent notification remain open.
+- A separate copy of Second Game under `build/f6/agent-integration/` was used for `canvas find`, `add note`, `need`, `activity`, and `check`: the two writes were attributed to `relienne-closure` and check returned `problems: []`. This tests the CLI workflow, not fresh-session instruction loading.

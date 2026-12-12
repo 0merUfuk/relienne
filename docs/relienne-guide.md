@@ -12,4 +12,10 @@ Relienne gathers a game's pictures, rounds and decisions into a board. The scree
 - **Candidate**, **Chosen** and **Locked** record your decisions. Archive puts an item away. Command-Z undoes your recent change.
 - **Settings** controls appearance, game watching, session branches and protected copies of locked originals.
 
-For the command line, run `canvas help`. Your game chats need their own approved instructions before they use it.
+For the command line, run `canvas help`. Skyscraper Cleaners has game-scoped instructions in its own folder; agents use focused queries and record relevant work as candidates or questions.
+
+## Backups
+
+The private repositories are `0merUfuk/relienne` (a source snapshot, not the original Git history) and `0merUfuk/relienne-board-backup` (a board snapshot). A dated local pre-install copy of the board, old app and CLI is in `build/backups/2026-12-12-pre-relienne/` in the `f4-screens` worktree.
+
+To restore the board, clone the private board repository to a new location, then recreate the paths listed in `empty-directories.txt` inside `Skyscraper Cleaners.gamecanvas`. Run `canvas check --file '<restored path>/Skyscraper Cleaners.gamecanvas'` before using the copy. The board retains source file paths; game assets outside the board are not included. Protected `keep/` copies and previews are included. Never overwrite the live board without the owner's approval.
