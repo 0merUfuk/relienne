@@ -16,6 +16,6 @@ For the command line, run `canvas help`. Skyscraper Cleaners has game-scoped ins
 
 ## Backups
 
-The private repositories are `0merUfuk/relienne` (a source snapshot, not the original Git history) and `0merUfuk/relienne-board-backup` (a board snapshot). A dated local pre-install copy of the board, old app and CLI is in `build/backups/2026-12-12-pre-relienne/` in the `f4-screens` worktree.
+The private repositories are `0merUfuk/relienne` (app history on `main`; scoped agent integration and approved icon artwork on `closure-snapshot-2026-12-12`) and `0merUfuk/relienne-board-backup` (a board snapshot). These are snapshots, not automatic ongoing backups. A dated local pre-install copy of the board, old app and CLI is in `build/backups/2026-12-12-before-relienne/`.
 
 To restore the board, clone the private board repository to a new location, then recreate the paths listed in `empty-directories.txt` inside `Skyscraper Cleaners.gamecanvas`. Run `canvas check --file '<restored path>/Skyscraper Cleaners.gamecanvas'` before using the copy. The board retains source file paths; game assets outside the board are not included. Protected `keep/` copies and previews are included. Never overwrite the live board without the owner's approval.
