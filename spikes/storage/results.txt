@@ -1,0 +1,20 @@
+
+[1] 8 sessions writing 40 records each at once (expect 320)
+  json one file, no lock     kept    9/320
+  json one file, locked      kept  320/320
+  append log                 kept  320/320
+  one file per record        kept  320/320
+
+[2] two session branches, then merge
+  one JSON file: each branch adds a record             CONFLICT
+  append log: each branch appends                      CONFLICT
+  append log + merge=union: each branch appends        merged cleanly
+  one file per record: each branch adds a record       merged cleanly
+  one file per record: both change the SAME record     CONFLICT
+  SQLite file: each branch adds a row                  CONFLICT
+  (moving a card must not touch the card's content: placements live in their own files)
+  one branch moves a card, other renames it            merged cleanly
+
+[3] 8 sessions each editing the SAME record 40 times (expect 320 edits)
+  overwrite (no revision check)    kept   40/320
+  revision check + retry           kept  320/320  (1315 stale saves refused and retried)

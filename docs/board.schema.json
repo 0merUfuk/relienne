@@ -1,0 +1,405 @@
+{
+  "$defs" : {
+    "board" : {
+      "additionalProperties" : true,
+      "properties" : {
+        "archived" : {
+          "description" : "hidden, never deleted",
+          "type" : "boolean"
+        },
+        "created" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "format" : {
+          "description" : "format version",
+          "type" : "integer"
+        },
+        "id" : {
+          "description" : "lowercase letters, digits and hyphens",
+          "type" : "string"
+        },
+        "rev" : {
+          "description" : "goes up by one on every change",
+          "type" : "integer"
+        },
+        "title" : {
+          "description" : "canvas name",
+          "type" : "string"
+        },
+        "updated" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "id",
+        "rev",
+        "format",
+        "created",
+        "updated",
+        "title"
+      ],
+      "type" : "object"
+    },
+    "frame" : {
+      "additionalProperties" : true,
+      "properties" : {
+        "archived" : {
+          "description" : "hidden, never deleted",
+          "type" : "boolean"
+        },
+        "created" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "format" : {
+          "description" : "format version",
+          "type" : "integer"
+        },
+        "height" : {
+          "type" : "number"
+        },
+        "id" : {
+          "description" : "lowercase letters, digits and hyphens",
+          "type" : "string"
+        },
+        "rev" : {
+          "description" : "goes up by one on every change",
+          "type" : "integer"
+        },
+        "title" : {
+          "description" : "frame name",
+          "type" : "string"
+        },
+        "updated" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "width" : {
+          "type" : "number"
+        },
+        "x" : {
+          "type" : "number"
+        },
+        "y" : {
+          "type" : "number"
+        }
+      },
+      "required" : [
+        "id",
+        "rev",
+        "format",
+        "created",
+        "updated",
+        "title",
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "type" : "object"
+    },
+    "item" : {
+      "additionalProperties" : true,
+      "properties" : {
+        "archived" : {
+          "description" : "hidden, never deleted",
+          "type" : "boolean"
+        },
+        "art" : {
+          "description" : "ids of the pictures a decision is about",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "askedBy" : {
+          "description" : "need items: the session that is waiting on the owner",
+          "type" : "string"
+        },
+        "created" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "date" : {
+          "description" : "the day a round was made, YYYY-MM-DD",
+          "type" : "string"
+        },
+        "decidedOn" : {
+          "description" : "the day the owner decided, YYYY-MM-DD, when imported from older notes",
+          "type" : "string"
+        },
+        "decision" : {
+          "description" : "who set the status, when, with which words",
+          "type" : "object"
+        },
+        "files" : {
+          "description" : "pictures: fingerprint, name, paths, thumb",
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "format" : {
+          "description" : "format version",
+          "type" : "integer"
+        },
+        "id" : {
+          "description" : "lowercase letters, digits and hyphens",
+          "type" : "string"
+        },
+        "iteration" : {
+          "description" : "iter-NN",
+          "type" : "string"
+        },
+        "page" : {
+          "description" : "link to the page where it was decided",
+          "type" : "string"
+        },
+        "quote" : {
+          "description" : "the owner's own words",
+          "type" : "string"
+        },
+        "rev" : {
+          "description" : "goes up by one on every change",
+          "type" : "integer"
+        },
+        "source" : {
+          "description" : "where an imported record was read from: file, line, text",
+          "type" : "object"
+        },
+        "status" : {
+          "description" : "candidate, chosen, locked or superseded",
+          "enum" : [
+            "candidate",
+            "chosen",
+            "locked",
+            "superseded"
+          ],
+          "type" : "string"
+        },
+        "text" : {
+          "description" : "note body",
+          "type" : "string"
+        },
+        "title" : {
+          "description" : "shown in Library and on cards",
+          "type" : "string"
+        },
+        "topic" : {
+          "description" : "Environment, Tower, Tools…",
+          "type" : "string"
+        },
+        "type" : {
+          "description" : "what it is",
+          "enum" : [
+            "art",
+            "decision",
+            "note",
+            "iteration",
+            "need"
+          ],
+          "type" : "string"
+        },
+        "updated" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "id",
+        "rev",
+        "format",
+        "created",
+        "updated",
+        "type",
+        "title"
+      ],
+      "type" : "object"
+    },
+    "link" : {
+      "additionalProperties" : true,
+      "properties" : {
+        "archived" : {
+          "description" : "hidden, never deleted",
+          "type" : "boolean"
+        },
+        "created" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "format" : {
+          "description" : "format version",
+          "type" : "integer"
+        },
+        "from" : {
+          "description" : "item id",
+          "type" : "string"
+        },
+        "id" : {
+          "description" : "lowercase letters, digits and hyphens",
+          "type" : "string"
+        },
+        "label" : {
+          "description" : "built from, variant of, replaces…",
+          "type" : "string"
+        },
+        "rev" : {
+          "description" : "goes up by one on every change",
+          "type" : "integer"
+        },
+        "to" : {
+          "description" : "item id",
+          "type" : "string"
+        },
+        "updated" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "id",
+        "rev",
+        "format",
+        "created",
+        "updated",
+        "from",
+        "to",
+        "label"
+      ],
+      "type" : "object"
+    },
+    "placement" : {
+      "additionalProperties" : true,
+      "properties" : {
+        "archived" : {
+          "description" : "hidden, never deleted",
+          "type" : "boolean"
+        },
+        "created" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "format" : {
+          "description" : "format version",
+          "type" : "integer"
+        },
+        "id" : {
+          "description" : "lowercase letters, digits and hyphens",
+          "type" : "string"
+        },
+        "item" : {
+          "description" : "item id (equals the placement id)",
+          "type" : "string"
+        },
+        "rev" : {
+          "description" : "goes up by one on every change",
+          "type" : "integer"
+        },
+        "updated" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "width" : {
+          "description" : "card width",
+          "type" : "number"
+        },
+        "x" : {
+          "description" : "canvas points",
+          "type" : "number"
+        },
+        "y" : {
+          "description" : "canvas points",
+          "type" : "number"
+        }
+      },
+      "required" : [
+        "id",
+        "rev",
+        "format",
+        "created",
+        "updated",
+        "item",
+        "x",
+        "y",
+        "width"
+      ],
+      "type" : "object"
+    },
+    "purpose" : {
+      "additionalProperties" : true,
+      "properties" : {
+        "archived" : {
+          "description" : "hidden, never deleted",
+          "type" : "boolean"
+        },
+        "art" : {
+          "description" : "picture ids",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "created" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        },
+        "decision" : {
+          "description" : "who confirmed it, when, with which words",
+          "type" : "object"
+        },
+        "format" : {
+          "description" : "format version",
+          "type" : "integer"
+        },
+        "id" : {
+          "description" : "lowercase letters, digits and hyphens",
+          "type" : "string"
+        },
+        "job" : {
+          "description" : "what it does for the player",
+          "type" : "string"
+        },
+        "rev" : {
+          "description" : "goes up by one on every change",
+          "type" : "integer"
+        },
+        "status" : {
+          "description" : "candidate: suggested; chosen: confirmed by the owner",
+          "enum" : [
+            "candidate",
+            "chosen"
+          ],
+          "type" : "string"
+        },
+        "title" : {
+          "description" : "the approach, e.g. Wet the glass",
+          "type" : "string"
+        },
+        "topic" : {
+          "description" : "the part of the game",
+          "type" : "string"
+        },
+        "updated" : {
+          "description" : "ISO 8601",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "id",
+        "rev",
+        "format",
+        "created",
+        "updated",
+        "title",
+        "job",
+        "art",
+        "status"
+      ],
+      "type" : "object"
+    }
+  },
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "title" : "Game Canvas board format 1"
+}

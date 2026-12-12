@@ -1,0 +1,83 @@
+# Real-mouse pass (F6): things to check
+
+- Test copy, 2026-12-08: the top Library / Purpose / Canvas switch highlighted "Canvas" while Library was on screen (seen only in background screenshots).
+
+## F6 checklist
+
+Use the signed test copy and disposable boards. Record the input used and the result for each group.
+
+- [x] Import and game switching. Add a fixture game, switch both ways, restart, and verify its view and settings return.
+- [x] Second monitor. Move and resize the window, then reopen it. Check Library, Purpose and Canvas on the narrow and short layouts, with and without the inspector.
+- [ ] Library and Purpose. Use typing and clear search, version groups, Same Round, Looks Like This, and Purpose navigation. Try drag-to-approach and the right-click actions on the copied board.
+- [ ] Canvas. Check tabs reflect the displayed view. Try Graph modes, a labelled join, and layouts with dragging, note editing, grouping, shortcuts and Undo/Redo.
+- [x] Media and source links. Try Space and double-click for video and models, then Open Folder, Decision Page and Comparison Page.
+- [ ] Owner actions. Try Finder drag-and-drop and the Add, Choose, Lock, Replace, Archive and Undo interactions on the copies.
+- [ ] Activity and Settings. Check Session notes, arrival counts, Needs You, conflict handling, appearance, change boards folder, paused watching, worktree scanning, locked copies and old-file review. Verify the Dock badge and a silent notification while the test app is in the background.
+
+## Screen pass on 8 December 2026
+
+Signed test app and isolated preferences at `build/f6/`, with a copied Skyscraper Cleaners board and disposable Second Game. The installed app and live board were outside this pass.
+
+| Area | Verified in the real window | Still open |
+|---|---|---|
+| Games | Imported Second Game (1 round, 1 picture), switched both ways, and reopened on Second Game’s Purpose with worktree scanning still off. Returning to Skyscraper Cleaners restored My Layouts. | — |
+| Window | macOS Top Left tiling produced an 800 × 572 point window. Captured Library, Purpose and Canvas with and without Inspector. Relaunch restored the compact size and Canvas with Inspector hidden. | Second physical display. System Information listed the built-in LCD only. |
+| Library and Purpose | Typed `iter-111` (8 results); cleared to the full Library with the keyboard. Same Round opened `iter-101`. Looks Like This showed ranked results and the two-version strip. Purpose showed its three levels. | Version selection, search clear button, drag-to-approach and right-click actions. |
+| Canvas | Main view selection matched Library, Purpose and Canvas. Opened Graph Overview and My Layouts. Note shortcut, entry, Undo (8 → 7) and Redo (7 → 8) worked. The note returned after restarting. | Other Graph modes, labelled join, card drag and grouping. |
+| Media and links | Space opened a real Quick Look panel with the fixture MP4 in its movie preview. | Double-click, both model inputs and source links. |
+| Owner actions | — | Finder drag-and-drop, Add, Choose, Lock, Replace, Archive and its Undo. |
+| Activity and Settings | Selected the fixture’s own markdown file and saw its dated entry under Session notes. A fixture question counted as exactly one in Needs You. Two added media records produced the arrival line “…and 1 more change.” | Conflict handling, appearance, boards folder, paused watching, locked copies, old-file review, Dock badge and silent background notification. |
+
+Both disposable boards returned zero problems from `canvas check`. The full F6 checklist is open. The screen control returned `input_required did not complete within 10 MRTR rounds` during the first double-click attempt, so that interaction has no pass.
+
+## Relienne Release screen pass on 9 December 2026
+
+The guarded Release build succeeded, all 148 Swift tests passed, and macOS verified both the production bundle and the separately signed `build/f6/Relienne F6.app`. The approved icon file matches its bundled resource byte for byte. Relienne opened a disposable board and appeared in the app menu.
+
+| Area | Verified | Still open |
+|---|---|---|
+| Window | System Information still listed only the built-in LCD. The 800 × 572 compact pass above already covers the window size. | Move and reopen on a second physical display. |
+| Media and links | Space opened the converted model from the older test build. Relienne double-click opened `02-f6-video.mp4` and `03-f6-model.usdz` in real Quick Look panels. Open Folder selected `iter-01` in Finder. Safari received the exact public fixture Decision Page and the synthetic Comparison Page URL. | — |
+| Owner actions | Chosen persisted for the fixture video. Lock changed the fixture decision to Locked. Archiving the fixture model removed it, and Cmd-Z brought it back. | Add, Finder drop and completing Replace. |
+| Activity and Settings | Paused watching, changed the locked-copy setting, chose Light, picked an alternate fixture boards folder, and saw that folder and appearance restored after relaunch. The empty old-file review showed a clear result. | Conflict handling, review with pending items, verifying a protected original after moving it, Dock badge and silent background notification. |
+
+The screen integration timed out during testing and reported user interaction during the Replace attempt. No pass was recorded for Replace. All three fixture boards were checked after this pass. The installed app and live board were outside this pass.
+
+## Additional fixture pass on 10 December 2026
+
+- Add Pictures imported `f6-picker.png`, confirmed with `canvas find`.
+- Replace changed the disposable model to superseded and created a `replaces` link to the fixture picture.
+- A concurrent CLI edit while the note was being edited produced a conflict sheet with both texts. Keep Both produced two visible note cards.
+- Shift-selected both note cards and Command-G created a frame containing both. Right-click exposed Edit Note and Remove from Canvas.
+- Graph Outline rendered the selected Tools topic. Around it reported that a selection was required.
+- Old-file review listed the synthetic fixture decision unchecked.
+- Coordinate clicks and drags returned `noWindowsAvailable` even when the accessibility tree showed the window. A later window query returned `timeoutReached`, including after reconnecting the computer-use session. Finder drop, graph join, card dragging, and the silent-notification check remain open.
+- The second physical display check remains open. All activity used the disposable fixture; `canvas check` reported no problems afterward.
+
+## Second-display retry on 10 December 2026
+
+macOS reported two external displays, G24F 2 and portrait G25F2. Window → Move to G25F2 moved the fixture app onto the portrait display and its graph was visible there. After quitting and reopening, the Window menu again offered Move to G25F2, suggesting the app reopened on the main display. Retried once with the same result. The recorded frame after the second move identified G25F2. The restore-to-display check remains open.
+
+## Further pass on 10 December 2026
+
+- Fixed secondary-display restore in the Release candidate. Moving the signed fixture window to G25F2, quitting and reopening left it on G25F2, as shown by Window → Move to G24F 2. An invalid off-screen saved frame reopened visibly on an available display.
+- A real mouse drag moved a fixture note. A drag between graph dots created “F6 visual reference”; `canvas graph --around f6-page` returned the labelled drawn connection.
+- Enabled protected copies on the disposable board, verified the protected video matched its original, moved the fixture original, and opened the protected copy in Quick Look.
+- Clicked the real search-clear button and saw six results return to the full Library. Clicked a second version and the inspector changed to its distinct filename.
+- Starting in Purpose, entering a search and selecting Purpose can leave search results visible beneath the Purpose tab. An attempted fix interrupted typing, so it was reverted. This remains open.
+- Dragging a picture onto a Purpose approach did not produce a recorded move in the first attempt. A retry returned `noWindowsAvailable`; it remains unverified.
+- A fixture background activity increased Needs You to 4. A silent notification and Dock badge were not observed and remain unverified.
+- All 148 Swift tests passed (45 + 86 + 17). Both modified fixture boards returned zero problems.
+
+## Finder drop retry on 10 December 2026
+
+Finder and an experimental test app were tiled alongside one another, and the fixture image was dragged toward the disposable Second Game library twice. No import appeared: `canvas find --text f6-finder-drop` returned `total: 0`. These attempts do not establish whether the drop handler failed or the screen-control drag missed its target; Finder drop remains unverified. The experimental app was not installed.
+
+## Fixes and verified checks on 11 December 2026
+
+- Fixed the Search/Purpose/Needs You tab mismatch (`AppModel.swift`, `LibraryViews.swift`, `RootView.swift`): typing a search from Purpose switches `kind` to `.library`, selecting Purpose or Needs You clears active search, and `LibraryContent` no longer steals `@FocusState` on appear or selection updates while text editing is active.
+- Hardened `PictureDrop.url(from:)` (`AppModel+Owner.swift`) to resolve `public.file-url` payloads delivered as `URL`, `Data`, or `String` in addition to `loadObject(ofClass: URL.self)`. Verified non-blocking `NSItemProvider` decoding on macOS.
+- Implemented **Copy for Chat** (`AppModel.swift`, `Inspector.swift`, `LibraryViews.swift`, `CanvasViews.swift`, `GameCanvasApp.swift`, shortcut `⌥⌘C`) to copy `[game] title (status) — id`, round/topic, file path, purpose path, page link, and `canvas get <id> --game "<game>" --json`.
+- Verified via Debug `ClickCheck` + rendered captures (`build/f6/f6-debug/`) on the disposable Skyscraper Cleaners board: live `NSSearchField` character-by-character typing from Purpose (`"buc"` + 500 ms pause + `"ket"`) kept field-editor focus without selecting text and switched the tab to Library; selecting Purpose cleared search and restored Purpose; `Needs You` ↔ Search stayed consistent; **Copy for Chat** wrote the expected text to `NSPasteboard` and showed the notice.
+- Rebuilt Release `Relienne.app` (`DerivedData-release`), Release `canvas` CLI (`core/.build/release/canvas`), and ran the full Swift test suite: all 148 tests passed (`45 + 86 + 17`). All disposable boards passed `canvas check`.
+- Real-pointer / screen checks not run here (this shell lacks macOS Accessibility permission, `osascript` `-25211`): live pointer Finder drop, dragging a picture card onto a Purpose `ApproachChip`, and visually observing the Dock badge and silent background notification without `--no-sync`.
