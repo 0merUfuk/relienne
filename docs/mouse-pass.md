@@ -86,5 +86,7 @@ Finder and an experimental test app were tiled alongside one another, and the fi
 
 - Signed test app: `build/f6/f6-test/Relienne F6.app` (`com.omerufuk.gamecanvas.f6`), opened with `--no-sync` on `build/f6/verify-boards/Skyscraper Cleaners.gamecanvas`.
 - In Purpose, typed `buc`, paused, and typed `ket`: Library became selected, 45 results appeared, and the field still held `bucket` with focus. Moved the caret left twice and typed `z`: the field read `buckzet` and showed zero results. Selecting Purpose cleared the field and restored the Purpose view.
+- Clicked Copy for Chat on the selected fixture picture; the clipboard contained the game, picture name and status, round, source file, Purpose path, and a game-scoped `canvas get` command.
 - Two attempts to drag a fixture picture onto an approach failed at screen control with `noWindowsAvailable`; no application result is claimed. Finder drop, Purpose drag, Dock badge and silent notification remain open.
 - A separate copy of Second Game under `build/f6/agent-integration/` was used for `canvas find`, `add note`, `need`, `activity`, and `check`: the two writes were attributed to `relienne-closure` and check returned `problems: []`. This tests the CLI workflow, not fresh-session instruction loading.
+- Both private source and board backups were cloned and compared with their prepared snapshots. Git does not preserve empty directories, so the board backup records them separately; restoring the recorded empty directory produced a matching board and `canvas check` returned `problems: []`.
