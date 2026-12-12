@@ -68,11 +68,13 @@ Checking by screen:
 - Simulated clicks are not proof. A background accessibility press on the search field's ✕ does not clear it, and click checks fail under a locked screen even on good builds.
 - The Debug click check's `graph` step fits the view itself, so judge centring with real clicks.
 
-## Right now (2026-12-11)
+## Right now (2026-12-12)
 
-- The owner approved the **Relienne** name and the five-node logo. The guarded Release candidate is `build/DerivedData-release/Build/Products/Release/Relienne.app` in the `f4-screens` worktree (with **Copy for Chat**, the Search/Purpose/Needs You tab+focus fix, and expanded `PictureDrop` URL loading), and the Release `canvas` binary is `core/.build/release/canvas`. All 148 Swift tests passed (`45 + 86 + 17`).
-- F1–F3 are installed. Keep the installed app at F1–F3 until the remaining F6 real-pointer checks complete and the pre-install backup is taken. [Screen checklist and evidence](docs/mouse-pass.md).
-- Search/Purpose/Needs You tab sync + live `NSSearchField` focus preservation passed Debug `ClickCheck` with rendered captures. Real-pointer Finder drop, dragging a picture onto a Purpose approach, and live Dock badge / silent notification observation remain open (this shell lacks Accessibility permission).
-- F6 uses separately signed test apps under `build/f6/` (`build/f6/f6-test/Relienne F6.app`) and disposable boards (`build/f6/verify-boards/`). Never use the fixture settings on the live board.
-- The guard is admitting work (exit 75 occurs briefly when another session's Unity/build job runs on this Mac; wait and retry). Dated recovery backup: `~/Library/Application Support/local-resource-guard/backup-2026-12-08-missing-caches-181936`.
-- On 12 December the owner approved game-scoped instructions for Skyscraper Cleaners and private GitHub backups of Relienne source and its board. Game instruction files were added; the CLI workflow was checked on a disposable board, but fresh-session instruction loading is unverified. Private backups were separately restored and checked; F6 remains open, see `docs/mouse-pass.md`. F9 installs Release `Relienne.app` in `/Applications` after F6 and backups.
+- Merged `f4-screens` (`3a99c5c`) into `main`, rebuilt Release `Relienne.app` (`build/DerivedData-release/Build/Products/Release/Relienne.app`) and Release `canvas` (`core/.build/release/canvas`), and ran the full Swift suite: all 148 tests passed (`45 + 86 + 17`).
+- Backed up the prior board, installed app, and `~/.local/bin/canvas` into `build/backups/2026-12-12-before-relienne/` (`diff -rq` verified).
+- Installed `/Applications/Relienne.app` and updated `build/DerivedData/Build/Products/Debug/Game Canvas.app` and `~/.local/bin/canvas`; verified signatures (`codesign --verify --deep`) and launched `/Applications/Relienne.app`. Live board `canvas check` returned `problems: []`.
+- Remaining open real-pointer checks in [mouse-pass.md](docs/mouse-pass.md): Finder drop, Purpose drag-to-approach, and observing the live Dock badge / silent notification in the background (this shell lacks Accessibility permission).
+- The final review retry on 12 December produced inconclusive pointer results; a fixture need reached the app but the Dock and system notification were not observed. See `docs/final-review-2026-12-12.md`; do not claim closure while the checklist and fresh-session routing remain open.
+- F7: `../game/games/skyscraper-cleaners/RELIENNE.md` (linked by `AGENTS.md` and `CLAUDE.md`) and the project-scoped `game-canvas` skill (`../game-canvas-agent/skills/game-canvas/SKILL.md`, linked into `.claude/skills/` and `.agents/skills/` under `games/skyscraper-cleaners/`) are wired for Skyscraper Cleaners. Fresh-session instruction loading in a newly launched SC chat remains unverified here.
+- F8: Private GitHub backups live at `0merUfuk/relienne` (source) and `0merUfuk/relienne-board-backup` (Skyscraper Cleaners board).
+- F6/testing artifacts still live under `build/f6/` and `build/f4-worktree/`. Keep `resource-guard` active on all Swift/Xcode builds.
