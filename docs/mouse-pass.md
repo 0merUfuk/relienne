@@ -90,3 +90,10 @@ Finder and an experimental test app were tiled alongside one another, and the fi
 - Two attempts to drag a fixture picture onto an approach failed at screen control with `noWindowsAvailable`; no application result is claimed. Finder drop, Purpose drag, Dock badge and silent notification remain open.
 - A separate copy of Second Game under `build/f6/agent-integration/` was used for `canvas find`, `add note`, `need`, `activity`, and `check`: the two writes were attributed to `relienne-closure` and check returned `problems: []`. This tests the CLI workflow, not fresh-session instruction loading.
 - Both private source and board backups were cloned and compared with their prepared snapshots. Git does not preserve empty directories, so the board backup records them separately; restoring the recorded empty directory produced a matching board and `canvas check` returned `problems: []`.
+
+## Final review retry on 12 December 2026
+
+- An attempted Finder drag from `f6-finder-drop.png` into the disposable Second Game app returned without an input error, but `canvas find --text f6-finder-drop` returned `total: 0`; the result is inconclusive.
+- A Purpose drag selected the Platform sidebar topic and no association was verified. This is not a passing drag check.
+- A fixture `need` with sync enabled increased Needs You from 2 to 3 and appeared in the app's activity notice. The Dock inspection timed out and Notification Center did not show the system notification; badge and silent system delivery remain unverified.
+- The installed app signature verified, and app and CLI SHA-256 hashes matched the main worktree Release outputs. The live board's read-only `canvas check` returned `problems: []`.
