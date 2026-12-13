@@ -97,3 +97,9 @@ Finder and an experimental test app were tiled alongside one another, and the fi
 - A Purpose drag selected the Platform sidebar topic and no association was verified. This is not a passing drag check.
 - A fixture `need` with sync enabled increased Needs You from 2 to 3 and appeared in the app's activity notice. The Dock inspection timed out and Notification Center did not show the system notification; badge and silent system delivery remain unverified.
 - The installed app signature verified, and app and CLI SHA-256 hashes matched the main worktree Release outputs. The live board's read-only `canvas check` returned `problems: []`.
+
+## Routing and screen retry on 13 December 2026
+
+- Added a narrow Relienne pointer to the existing Skyscraper Cleaners session bridge; no game session was messaged or resumed. The bridge instructs its sessions to read it each turn, but receipt by existing sessions is not established.
+- `codex debug prompt-input` in `game/games/skyscraper-cleaners` included both the game-specific `AGENTS.md` instruction and the `game-canvas` skill catalog entry. The same inspector in `know-how` included neither. This proves fresh Codex prompt assembly for those working directories, not actual skill invocation or Claude routing.
+- On the isolated test app, two Purpose drag attempts returned `noWindowsAvailable`. A tiled Finder drag toward the Second Game fixture produced no matching record (`canvas find` returned `total: 0`), so neither drag is a pass. Dock inspection returned `timeoutReached`.
