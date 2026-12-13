@@ -13,7 +13,7 @@ struct GameCanvasApp: App {
                 .id(ObjectIdentifier(model))
                 .frame(minWidth: 800, minHeight: 520)
                 .background(RestoreWindow(savedFrame: savedWindowFrame))
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.findGames(); model.reload(); model.sync() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.findGames(); model.reload(); model.sync(); model.prepareNotifications() }
                 #if DEBUG
                 .task { await Snapshot.run(model) }
                 .task {

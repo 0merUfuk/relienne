@@ -68,4 +68,11 @@ import Testing
         #expect(lib.rounds().map(\.id) == ["iter-100", "iter-09"])
         #expect(lib.rounds(search: "crow").map(\.id) == ["iter-09"])
     }
+    @Test func needsAreOrderedOldestFirstSoNewestIsLast() {
+        let lib = Library([record("need-b", "need", topic: nil, title: "Second", extra: ["created": "2026-12-12T10:00:00Z"]),
+                           record("need-a", "need", topic: nil, title: "First", extra: ["created": "2026-12-11T10:00:00Z"]),
+                           record("need-c", "need", topic: nil, title: "Third", extra: ["created": "2026-12-13T10:00:00Z"])])
+        #expect(lib.needs().map(\.id) == ["need-a", "need-b", "need-c"])
+        #expect(lib.needs().last?.title == "Third")
+    }
 }

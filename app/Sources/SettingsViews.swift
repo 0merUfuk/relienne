@@ -25,6 +25,7 @@ private struct GeneralSettings: View {
                 }
                 .onChange(of: appearance) { AppHost.applyAppearance() }
                 Toggle(isOn: $notify) { Text("Tell me when something needs me"); Text("A notification while you're in another app") }
+                    .onChange(of: notify) { _, on in if on { model.prepareNotifications() } }
             }
             Section {
                 LabeledContent {

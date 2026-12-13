@@ -243,6 +243,7 @@ final class AppModel {
             watcher = BoardWatcher([board]) { [weak self] in self?.reload() }
             stopSyncing()
             findGames()
+            prepareNotifications()
             reload(thenSync: true)
         } catch { errorMessage = "\(error)"; stage = .welcome }
     }

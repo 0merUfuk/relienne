@@ -57,7 +57,14 @@ struct LibraryWindow: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.wall)
             .overlay { DropCover() }
-            .onDrop(of: [.fileURL], delegate: PictureDrop(model: model, undo: model.canvasUndo))
+            .dropDestination(for: URL.self) { urls, _ in
+                let files = urls.filter(\.isFileURL)
+                guard !files.isEmpty else { return false }
+                model.addPictures(files, undo: model.canvasUndo)
+                return true
+            } isTargeted: { targeted in
+                model.dropCount = targeted ? 1 : 0
+            }
             .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, model.kind == .canvas ? 74 : 18) }
             .inspector(isPresented: $model.showInspector) { InspectorView().inspectorColumnWidth(min: 245, ideal: compact ? 255 : 300, max: 420) }
             .navigationTitle(title)

@@ -24,3 +24,14 @@ The shared foundation is a local board format, Swift core, app, CLI, and narrowl
 - A new guarded Swift test run passed 148 tests (45 + 86 + 17); the agent helper's Python suite passed 7 tests. These results do not establish real-pointer behavior or session routing.
 
 Do not mark the project closed until the open real-pointer checks and fresh-session routing are verified or the owner explicitly changes the acceptance criteria. No owner choices or board settings were altered during this review.
+
+## 13 December Antigravity closure pass
+
+- **Fixes applied & verified:**
+  - Replaced async `PictureDrop` (`AppModel+Owner.swift`) with synchronous `.dropDestination(for: URL.self)` in `RootView.swift` after reproducing `NSItemProviderErrorDomain Code=-1000` when reading `fileURL` items after drag pasteboard teardown.
+  - Added foreground `prepareNotifications()` (`Games.swift`, triggered on board open, activation, and enabling `notify` in `SettingsViews.swift`) because `com.omerufuk.gamecanvas` and `com.omerufuk.gamecanvas.f6` had no entry in `com.apple.ncprefs.plist` when only requesting permission while backgrounded; also changed `attention()` from `needs.first` to `needs.last` (newest need) and set `content.sound = nil`.
+  - Guarded `swift test` passed **149 tests** (`45 + 87 + 17`); Python fallback tests passed **7/7**; isolated Debug `ClickCheck` verified Purpose move/undo, `DropCover`, `type-search`, and `Copy for Chat` on a disposable copy; Release `/Applications/Relienne.app` and `~/.local/bin/canvas` were backed up to `build/backups/2026-12-13-before-closure-fixes/`, reinstalled, signature/hash-verified, and live board `canvas check` returned `problems: []`.
+- **Remaining open items (do not mark closed):**
+  1. **Real-pointer F6 checks:** Antigravity has no macOS desktop computer-use tool and lacks Accessibility (`AXIsProcessTrusted() == false`). Real-mouse Finder drop (now using `.dropDestination(for: URL.self)`), real-mouse Purpose `Bucket 3d` → `Extra gear` drag, remaining unchecked `mouse-pass.md` pointer sub-items, and visually observing the Dock badge and silent system notification (after accepting the foreground notification prompt) still require an Accessibility-enabled interactive run or owner check.
+  2. **Game-session routing in active Unity/worktree directories:** `game/games/skyscraper-cleaners` loads `CLAUDE.md`/`AGENTS.md`/`game-canvas`, and unrelated directories (`know-how`, `kurye-kulesi`) do not. However, `/Users/omerufuk/Repositories/skyscraper-cleaners`, its sibling Unity worktrees, and the `game` repo worktrees (`code-game-kickoff-981e1f`, etc.) do not contain those scoped files (`claude` `system/init` confirmed `game-canvas: False`).
+  3. **F9 owner acceptance:** Owner still needs to open `/Applications/Relienne.app`, accept the notification permission prompt if desired, and confirm final visual/workflow acceptance.

@@ -140,6 +140,22 @@ extension AppModel {
         }
     }
 
+    /// Asks for notification permission while in front so background alerts are ready when needed.
+    func prepareNotifications() {
+        guard options.syncs, NSApplication.shared.isActive,
+              UserDefaults.standard.object(forKey: "notify") as? Bool ?? true else { return }
+        #if DEBUG
+        if ClickCheck.script != nil { return }
+        #endif
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            if settings.authorizationStatus == .notDetermined {
+                _ = try? await center.requestAuthorization(options: [.alert])
+            }
+        }
+    }
+
     /// Keeps the Dock badge true, and says so when something new needs you while you're elsewhere.
     func attention() {
         let count = needs.count + (newDecisions?.decisions.count ?? 0)
@@ -147,15 +163,21 @@ extension AppModel {
         defer { lastAttention = count }
         guard let last = lastAttention, count > last, options.syncs, !NSApplication.shared.isActive,
               UserDefaults.standard.object(forKey: "notify") as? Bool ?? true else { return }
-        let asked = needs.first.map { "\($0["askedBy"]?.stringValue ?? "A session"): \($0.title)" }
+        let asked = needs.last.map { "\($0["askedBy"]?.stringValue ?? "A session"): \($0.title)" }
         let words = asked ?? "\(newDecisions?.decisions.count ?? 0) new decisions in your game files"
         let name = game
         Task {
             let center = UNUserNotificationCenter.current()
-            guard (try? await center.requestAuthorization(options: [.alert])) == true else { return }
+            let status = await center.notificationSettings().authorizationStatus
+            if status == .notDetermined {
+                guard (try? await center.requestAuthorization(options: [.alert])) == true else { return }
+            } else if status != .authorized && status != .provisional {
+                return
+            }
             let content = UNMutableNotificationContent()
             content.title = "\(name) needs you"
             content.body = words
+            content.sound = nil
             try? await center.add(UNNotificationRequest(identifier: "needs-you", content: content, trigger: nil))
         }
     }
