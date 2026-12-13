@@ -104,3 +104,10 @@ Finder and an experimental test app were tiled alongside one another, and the fi
 - `codex debug prompt-input` in `game/games/skyscraper-cleaners` included both the game-specific `AGENTS.md` instruction and the `game-canvas` skill catalog entry. The same inspector in `know-how` included neither. This proves fresh Codex prompt assembly for those working directories, not actual skill invocation or Claude routing.
 - On the isolated test app, two Purpose drag attempts returned `noWindowsAvailable`. A tiled Finder drag toward the Second Game fixture produced no matching record (`canvas find` returned `total: 0`), so neither drag is a pass. Dock inspection returned `timeoutReached`.
 - Retried background notification with sync enabled: fixture `need-26e49a0e34c149c1` was created after backgrounding the test app. Notification Center did not show it, and the subsequent app inspection failed with ScreenCaptureKit `-3811` (audio/video capture failure). Neither delivery nor silence was verified.
+
+## Screen-control diagnosis on 13 December 2026
+
+- Finder accessibility and screenshot capture worked; a pointer drag over an empty Finder area returned normally. The Mac reported both G24F 2 and G25F2 online.
+- Reset the computer-use kernel and moved the isolated fixture window to G25F2 and back to G24F 2. An earlier drag returned `windowNotFoundAtPosition((-217.0, 770.0))`. After the reset, a coordinate click selected the expected Tools sidebar row, showing that clicks could reach this fixture window.
+- A subsequent drag from the visible fixture picture to another approach returned normally but did not change the approach counts or add a board activity record. This remains inconclusive: the exercise does not establish whether the automated drag gesture was accepted by the app. A later attempt to switch to the canvas returned a screen-control report that the user had changed the app.
+- Finder drop, a successful Purpose drag, Dock badge, silent notification and actual Claude session receipt remain open. No screen permission was changed and the live board was not touched.
