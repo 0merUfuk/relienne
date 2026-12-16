@@ -6,7 +6,7 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 
 | Step | What | State |
 |---|---|---|
-| Design | 28-screen native walkthrough ([page](https://claude.ai/artifact/9JphHUktDjeQCY22fQJvkF)) | approved 2026-11-30 |
+| Design | 28-screen native walkthrough | approved 2026-11-30 |
 | 1 | Core: file format, safe writes, lock rules, undo, health check (`core/`) | approved 2026-11-30 |
 | 2 | Library window, read-only, from imported files (`app/`, `core/Sources/BoardImport`) | built, waiting for review |
 | 3a | Canvas: see and arrange cards (several canvases, tray, drag, pan, zoom, remove, undo) | built, waiting for review |
