@@ -181,7 +181,7 @@ struct Shell {
     @Test func helpExplainsTheRulesAndSchemaAndCheckWork() throws {
         let s = try Shell()
         let help = s.run("help", session: nil)
-        #expect(help.code == 0); #expect(help.output.contains("--owner-said")); #expect(help.output.contains("exit code 3"))
+        #expect(help.code == 0); #expect(help.output.contains("Relienne")); #expect(help.output.contains("~/Documents/Relienne")); #expect(help.output.contains("--owner-said")); #expect(help.output.contains("exit code 3"))
         #expect(s.run("schema", session: nil).output.contains("\"$defs\""))
         #expect(s.run("check", session: nil).code == 0)
     }

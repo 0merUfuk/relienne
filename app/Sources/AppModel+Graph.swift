@@ -15,19 +15,58 @@ extension AppModel {
         guard signature != graphSignature || (graphPositions.isEmpty && !graph.nodes.isEmpty) else { return }
         graphSignature = signature
         graphLayoutNumber += 1
-        let mine = graphLayoutNumber, g = graph, previous = graphPositions
+        let mine = graphLayoutNumber, g = graph
         arranging = true
         Task {
-            let positions = await Task.detached(priority: .userInitiated) { GraphLayout.compute(g, previous: previous) }.value
+            let layout = await Task.detached(priority: .userInitiated) { ConstellationLayout.compute(g) }.value
             guard mine == graphLayoutNumber else { return }
-            graphPositions = positions
+            graphPositions = layout.positions.mapValues { CGPoint(x: $0.x / GraphLayout.worldScale, y: $0.y / GraphLayout.worldScale) }
             arranging = false
-            if graphView == nil || previous.isEmpty { fitGraph() }
+            if graphView == nil || graphPositions.isEmpty { fitGraph() }
+            else if !graphMoved { fitGraph() }
         }
     }
 
+    /// Cached constellation geometry (orbits, cluster membership, starburst spokes) for the current board graph.
+    var constellation: ConstellationLayout {
+        ConstellationLayout.compute(graph)
+    }
+
+    /// IDs of items referenced by any active "Needs You" record so the constellation can draw a subtle pulse halo.
+    var graphNeedIDs: Set<String> {
+        var ids = Set<String>()
+        for n in needs {
+            ids.insert(n.id)
+            if let ref = n["about"]?.stringValue { ids.insert(ref) }
+            for ref in n["about"]?.arrayValue?.compactMap(\.stringValue) ?? [] { ids.insert(ref) }
+            for ref in n["art"]?.arrayValue?.compactMap(\.stringValue) ?? [] { ids.insert(ref) }
+            for ref in n["options"]?.arrayValue?.compactMap({ $0.objectValue?["art"]?.stringValue }) ?? [] { ids.insert(ref) }
+        }
+        return ids
+    }
+
     func fitGraph() {
-        guard canvasSize.width > 0, !graphPositions.isEmpty else { return }
+        guard canvasSize.width > 0 else { return }
+        let layout = constellation
+        if !layout.positions.isEmpty {
+            let xs = layout.positions.values.map(\.x)
+            let ys = layout.positions.values.map(\.y)
+            let orbitX = (layout.orbits.last ?? 240) * 1.04
+            let orbitY = (layout.orbits.last ?? 240) * ConstellationLayout.orbitYScale * 1.04
+            let minX = min(xs.min() ?? -orbitX, -orbitX)
+            let maxX = max(xs.max() ?? orbitX, orbitX)
+            let minY = min(ys.min() ?? -orbitY, -orbitY)
+            let maxY = max(ys.max() ?? orbitY, orbitY)
+            let w = max(maxX - minX, 1), h = max(maxY - minY, 1)
+            let margin = 48.0
+            let z = min((canvasSize.width - margin * 2) / w, (canvasSize.height - margin * 2) / h)
+            let clamped = max(0.18, min(z, 1.8))
+            let cx = (minX + maxX) / 2, cy = (minY + maxY) / 2
+            graphView = CanvasView(zoom: clamped, offset: CGSize(width: canvasSize.width / 2 - cx * clamped, height: canvasSize.height / 2 - cy * clamped))
+            graphMoved = false
+            return
+        }
+        guard !graphPositions.isEmpty else { return }
         graphView = GraphLayout.fit(GraphLayout.bounds(of: graphPositions), in: canvasSize, margin: 56)
         graphMoved = false
     }
@@ -175,10 +214,23 @@ extension AppModel {
         if library.all[id] != nil { selection = id }
     }
 
-    /// The dot being looked at and every dot one line from it. Everything else dims.
+    /// The dot being looked at, every dot in its parent Topic cluster, and every dot one line from it. Everything else dims.
     var graphFocus: Set<String>? {
         guard let id = graphHover ?? selection, graph.node(id) != nil else { return nil }
-        return Set([id] + graph.neighbours(of: id).map(\.node.id))
+        let c = constellation
+        var out = Set<String>([id])
+        out.formUnion(graph.neighbours(of: id).map(\.node.id))
+        if let cluster = c.clusterOf[id] {
+            out.insert(cluster)
+            for member in c.membersOf[cluster] ?? [] { out.insert(member) }
+        }
+        return out
+    }
+
+    /// The parent Topic hub ID of the currently hovered (or selected) node, for whole-cluster spotlight illumination.
+    var graphHoverCluster: String? {
+        guard let id = graphHover ?? selection else { return nil }
+        return constellation.clusterOf[id]
     }
 
     /// Dots that fit the topic chosen in the sidebar and the words typed in Search. Nil when nothing is filtering.
@@ -216,17 +268,223 @@ struct WebLook {
 /// How the dots look. One place, so the picture and the hit test agree.
 enum GraphStyle {
     /// Dots grow a little as you zoom in, up to a point.
-    static func scale(_ zoom: Double) -> Double { min(3, max(0.9, zoom * 2)) }
+    static func scale(_ zoom: Double) -> Double { min(2.4, max(0.85, zoom * 1.15)) }
 
     static func radius(_ n: BoardGraph.Node, zoom: Double, size roundSize: Int = 0) -> Double {
         let s = scale(zoom)
         switch n.kind {
-        case .picture: return 2.2 * s
-        case .round: return (3.4 + Double(min(roundSize, 40)) * 0.07) * s
-        case .decision: return 5.4 * s
-        case .topic: return 11 * s
-        case .note: return 4 * s
+        case .picture:
+            switch n.status {
+            case .locked: return 4.2 * s
+            case .chosen: return 3.6 * s
+            case .superseded: return 1.8 * s
+            default: return 2.4 * s
+            }
+        case .round: return (3.2 + Double(min(roundSize, 40)) * 0.06) * s
+        case .decision: return (n.status == .locked ? 6.2 : 4.8) * s
+        case .topic: return 15 * s
+        case .note: return 3.6 * s
         }
     }
-    static func hitRadius(_ n: BoardGraph.Node, zoom: Double, size: Int = 0) -> Double { max(8, radius(n, zoom: zoom, size: size) + 3) }
+    static func hitRadius(_ n: BoardGraph.Node, zoom: Double, size: Int = 0) -> Double { max(n.kind == .topic ? 20 : 9, radius(n, zoom: zoom, size: size) + 4) }
+}
+
+/// OpenRouter-inspired Constellation Space Map layout:
+/// A central game hub surrounded by subtle elliptical concentric orbit rings,
+/// topic hubs arranged evenly on orbits, and delicate radial starburst spokes to variable-sized satellite nodes.
+struct ConstellationLayout: Sendable {
+    static let orbitYScale: Double = 0.78
+    static let goldenAngle: Double = 2.399963229728653
+
+    struct Spoke: Sendable {
+        var from: String
+        var to: String
+        var clusterID: String
+        var primary: Bool
+    }
+
+    var positions: [String: CGPoint] = [:]
+    var orbits: [Double] = []
+    var clusterOf: [String: String] = [:]
+    var membersOf: [String: [String]] = [:]
+    var topicCounts: [String: Int] = [:]
+    var spokes: [Spoke] = []
+
+    static func compute(_ graph: BoardGraph) -> ConstellationLayout {
+        var out = ConstellationLayout()
+        guard !graph.nodes.isEmpty else { return out }
+
+        var nodesByID: [String: BoardGraph.Node] = [:]
+        for n in graph.nodes { nodesByID[n.id] = n }
+
+        // Gather topic hubs (plus fallback "Other" cluster if any orphan node exists).
+        let topicNodes = graph.nodes.filter { $0.kind == .topic }.sorted { $0.title < $1.title }
+        var topicByTitle: [String: String] = [:]
+        for t in topicNodes { topicByTitle[t.title] = t.id }
+        let fallbackTopicID = topicByTitle["Other"] ?? topicNodes.first?.id
+
+        // Map decisions -> topic hub, pictures -> primary decision.
+        var decisionOfPicture: [String: String] = [:]
+        var picturesOfDecision: [String: [String]] = [:]
+        var decisionsOfTopic: [String: [String]] = [:]
+        var picturesOfRound: [String: [String]] = [:]
+
+        for e in graph.edges {
+            switch e.kind {
+            case .topic:
+                decisionsOfTopic[e.from, default: []].append(e.to)
+            case .decided:
+                if decisionOfPicture[e.to] == nil { decisionOfPicture[e.to] = e.from }
+                picturesOfDecision[e.from, default: []].append(e.to)
+            case .madeIn:
+                picturesOfRound[e.from, default: []].append(e.to)
+            default:
+                break
+            }
+        }
+
+        // Assign every node to a parent Topic cluster.
+        var topicMembers: [String: [String]] = [:]
+        for t in topicNodes {
+            out.clusterOf[t.id] = t.id
+        }
+        for n in graph.nodes where n.kind == .decision {
+            let tid = n.topic.flatMap { topicByTitle[$0] } ?? fallbackTopicID
+            if let tid { out.clusterOf[n.id] = tid; topicMembers[tid, default: []].append(n.id) }
+        }
+        for n in graph.nodes where n.kind == .picture {
+            var tid: String?
+            if let decID = decisionOfPicture[n.id] { tid = out.clusterOf[decID] }
+            if tid == nil, let t = n.topic { tid = topicByTitle[t] }
+            if tid == nil { tid = fallbackTopicID }
+            if let tid { out.clusterOf[n.id] = tid; topicMembers[tid, default: []].append(n.id) }
+        }
+        for n in graph.nodes where n.kind == .round {
+            var votes: [String: Int] = [:]
+            for pid in picturesOfRound[n.id] ?? [] {
+                if let tid = out.clusterOf[pid] { votes[tid, default: 0] += 1 }
+            }
+            let tid = votes.max(by: { a, b in a.value == b.value ? a.key > b.key : a.value < b.value })?.key ?? fallbackTopicID
+            if let tid { out.clusterOf[n.id] = tid; topicMembers[tid, default: []].append(n.id) }
+        }
+        for n in graph.nodes where n.kind == .note {
+            let neighbourTopic = graph.neighbours(of: n.id).compactMap { out.clusterOf[$0.node.id] }.first
+            let tid = neighbourTopic ?? n.topic.flatMap { topicByTitle[$0] } ?? fallbackTopicID
+            if let tid { out.clusterOf[n.id] = tid; topicMembers[tid, default: []].append(n.id) }
+        }
+
+        // Order topics largest-first so core topics occupy the inner/mid orbits cleanly.
+        let orderedTopics = topicNodes.sorted {
+            let ca = topicMembers[$0.id]?.count ?? 0
+            let cb = topicMembers[$1.id]?.count ?? 0
+            if ca != cb { return ca > cb }
+            return $0.title < $1.title
+        }
+
+        let count = orderedTopics.count
+        if count == 0 {
+            out.orbits = [140, 240, 340]
+            return out
+        }
+
+        // Assign topics to 2–3 calm concentric elliptical orbits.
+        let ringRadii: [Double]
+        if count <= 4 {
+            ringRadii = [190, 300]
+        } else if count <= 9 {
+            ringRadii = [165, 295, 420]
+        } else {
+            ringRadii = [165, 285, 405, 520]
+        }
+        out.orbits = ringRadii
+
+        // Split topics across rings so inner ring holds the flagship clusters with wide breathing room.
+        var ringAssignments: [(topic: BoardGraph.Node, ring: Int)] = []
+        for (i, t) in orderedTopics.enumerated() {
+            let ring: Int
+            if count <= 4 {
+                ring = i < 2 ? 0 : 1
+            } else if i < 3 {
+                ring = 0
+            } else if i < min(count, 8) {
+                ring = 1
+            } else if ringRadii.count > 3 && i < 14 {
+                ring = 2
+            } else {
+                ring = ringRadii.count - 1
+            }
+            ringAssignments.append((t, ring))
+        }
+
+        var topicsInRing: [Int: [BoardGraph.Node]] = [:]
+        for item in ringAssignments { topicsInRing[item.ring, default: []].append(item.topic) }
+
+        for (ringIdx, topics) in topicsInRing {
+            let baseR = ringRadii[ringIdx]
+            let phaseOffset = Double(ringIdx) * 0.72 - 0.55
+            for (idx, topic) in topics.enumerated() {
+                let angle = phaseOffset + (2.0 * .pi * Double(idx)) / Double(max(topics.count, 1))
+                // Gentle radial nudge keeps adjacent starbursts separated organically.
+                let rJitter = (idx % 2 == 0 ? 1.0 : 1.08) * baseR
+                let hubPos = CGPoint(x: cos(angle) * rJitter, y: sin(angle) * rJitter * orbitYScale)
+                out.positions[topic.id] = hubPos
+
+                let decisions = (decisionsOfTopic[topic.id] ?? []).sorted {
+                    let la = nodesByID[$0]?.status == .locked ? 0 : 1
+                    let lb = nodesByID[$1]?.status == .locked ? 0 : 1
+                    return la == lb ? $0 < $1 : la < lb
+                }
+                let allMembers = topicMembers[topic.id] ?? []
+                out.membersOf[topic.id] = allMembers
+                out.topicCounts[topic.id] = allMembers.count
+
+                // Compute starburst spread scaled gently with cluster size (capped so clusters stay crisp).
+                var placed = Set<String>()
+                let decCount = decisions.count
+                let decBaseRadius = min(82.0, max(42.0, 34.0 + Double(decCount) * 3.8))
+
+                for (di, decID) in decisions.enumerated() {
+                    let decAngle = angle + (2.0 * .pi * Double(di)) / Double(max(decCount, 1)) + Double(di % 2) * 0.14
+                    let decDist = decBaseRadius * (di % 2 == 0 ? 0.92 : 1.14)
+                    let decPos = CGPoint(x: hubPos.x + cos(decAngle) * decDist, y: hubPos.y + sin(decAngle) * decDist * 0.88)
+                    out.positions[decID] = decPos
+                    placed.insert(decID)
+                    out.spokes.append(Spoke(from: topic.id, to: decID, clusterID: topic.id, primary: true))
+
+                    let pics = (picturesOfDecision[decID] ?? []).sorted()
+                    for (pi, picID) in pics.enumerated() where !placed.contains(picID) {
+                        let spread = sqrt(Double(pi + 1)) * 12.5 + 8.0
+                        let pAngle = decAngle + Double(pi) * goldenAngle
+                        out.positions[picID] = CGPoint(x: decPos.x + cos(pAngle) * spread, y: decPos.y + sin(pAngle) * spread * 0.9)
+                        placed.insert(picID)
+                        out.spokes.append(Spoke(from: decID, to: picID, clusterID: topic.id, primary: false))
+                    }
+                }
+
+                // Remaining satellites in this cluster (unlinked pictures, rounds, notes) fan around the hub organically
+                // using a normalized Fibonacci sunflower distribution so large clusters form an even galaxy instead of a hard ring.
+                let extras = allMembers.filter { !placed.contains($0) }.sorted()
+                let totalExtras = max(extras.count, 1)
+                let maxRoundR = min(114.0, max(62.0, 42.0 + Double(totalExtras) * 0.68))
+                let maxExtraR = min(124.0, max(72.0, 48.0 + Double(totalExtras) * 0.72))
+                for (ei, eid) in extras.enumerated() {
+                    let isRound = nodesByID[eid]?.kind == .round
+                    let frac = sqrt(Double(ei + 1) / Double(totalExtras))
+                    let dist = isRound
+                        ? 34.0 + (maxRoundR - 34.0) * frac
+                        : 40.0 + (maxExtraR - 40.0) * frac
+                    let eAngle = angle + Double(ei) * goldenAngle + 0.4
+                    out.positions[eid] = CGPoint(x: hubPos.x + cos(eAngle) * dist, y: hubPos.y + sin(eAngle) * dist * 0.86)
+                    placed.insert(eid)
+                    out.spokes.append(Spoke(from: topic.id, to: eid, clusterID: topic.id, primary: isRound))
+                }
+            }
+        }
+
+        // Keep an extra calm outer orbit ring framing the outer clusters.
+        if let last = ringRadii.last {
+            out.orbits.append(last + 115)
+        }
+        return out
+    }
 }

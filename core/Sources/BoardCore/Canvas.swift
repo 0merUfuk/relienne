@@ -4,17 +4,27 @@ import Foundation
 /// Where one card sits on a canvas, in canvas points.
 public struct CardState: Equatable, Sendable {
     public var x: Double, y: Double, width: Double
-    public init(x: Double, y: Double, width: Double) { self.x = x; self.y = y; self.width = width }
+    /// Optional explicit card height (preserves natural aspect or manual resize); nil uses default 16:9 sizing.
+    public var height: Double?
+    /// Optional stacking order; higher values sit in front.
+    public var z: Double?
+    /// Optional visual tint for notes/cards (`warm`, `amber`, `sage`, `slate`, `coral`).
+    public var tint: String?
+
+    public init(x: Double, y: Double, width: Double, height: Double? = nil, z: Double? = nil, tint: String? = nil) {
+        self.x = x; self.y = y; self.width = width; self.height = height; self.z = z; self.tint = tint
+    }
     public init?(_ placement: Record) {
         guard let x = placement["x"]?.numberValue, let y = placement["y"]?.numberValue, let width = placement["width"]?.numberValue else { return nil }
-        self.init(x: x, y: y, width: width)
+        self.init(x: x, y: y, width: width, height: placement["height"]?.numberValue, z: placement["z"]?.numberValue, tint: placement["tint"]?.stringValue)
     }
 
     public static let defaultWidth = 240.0
+    public static let minWidth = 110.0, maxWidth = 1400.0
     static let inset = 8.0, caption = 48.0
-    /// A card is a 16:9 picture in a thin border with two lines under it.
+    /// Legacy 16:9 card height when no explicit height is set.
     public static func height(width: Double) -> Double { (width - inset * 2) * 9 / 16 + inset + caption }
-    public var frame: CGRect { CGRect(x: x, y: y, width: width, height: Self.height(width: width)) }
+    public var frame: CGRect { CGRect(x: x, y: y, width: width, height: height ?? Self.height(width: width)) }
 
     /// The closest free place to `point` for one more card, searching outwards in a grid.
     public static func freeSpot(near point: CGPoint, width: Double, avoiding taken: [CGRect]) -> CGPoint {
@@ -102,11 +112,14 @@ extension Workspace {
         guard current == expected else { throw CoreError.notAllowed("that card was changed by someone else; look again") }
         guard current != target else { return }
         switch (current, target) {
-        case (nil, let to?): try place(item, on: board, x: to.x, y: to.y, width: to.width, by: actor)
+        case (nil, let to?): try place(item, on: board, x: to.x, y: to.y, width: to.width, height: to.height, z: to.z, tint: to.tint, by: actor)
         case (_?, nil): try removeFromBoard(item, on: board, rev: record!.rev, by: actor)
         case (let from?, let to?):
-            guard from.width == to.width else { throw CoreError.notAllowed("cards can't be resized yet") }
-            try move(item, on: board, rev: record!.rev, x: to.x, y: to.y, by: actor)
+            let resized = from.width != to.width || from.height != to.height || from.z != to.z || from.tint != to.tint
+            try move(item, on: board, rev: record!.rev, x: to.x, y: to.y, width: resized ? to.width : nil,
+                     height: to.height, clearHeight: from.height != nil && to.height == nil,
+                     z: to.z, clearZ: from.z != nil && to.z == nil,
+                     tint: to.tint, clearTint: from.tint != nil && to.tint == nil, by: actor)
         case (nil, nil): break
         }
     }

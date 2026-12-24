@@ -76,4 +76,83 @@ import Testing
             taken.append(frame)
         }
     }
+
+    @Test func cardsCanBeResizedRestackedAndCheckedCleanly() throws {
+        let f = try Fixture()
+        try f.ws.createBoard("wall", title: "Wall", by: .owner)
+        let item = try f.ws.addItem(.note, title: "n", by: .owner)
+        let initial = CardState(x: 10, y: 20, width: 240)
+        let resized = CardState(x: 10, y: 20, width: 380, height: 220, z: 4)
+        try f.ws.setCard(item.id, on: "wall", from: nil, to: initial, by: .owner)
+        try f.ws.setCard(item.id, on: "wall", from: initial, to: resized, by: .owner)
+        let stored = f.ws.cards(on: "wall").compactMap(CardState.init)
+        #expect(stored == [resized])
+        // Undo restores original width and clears optional height/z.
+        try f.ws.setCard(item.id, on: "wall", from: resized, to: initial, by: .owner)
+        #expect(f.ws.cards(on: "wall").compactMap(CardState.init) == [initial])
+        #expect(try f.ws.check().isEmpty)
+    }
+
+    @Test func snapAndMasonryArrangeWithoutOverlap() {
+        let moving = CGRect(x: 103, y: 204, width: 200, height: 150)
+        let neighbor = CGRect(x: 100, y: 20, width: 180, height: 120)
+        let snap = CanvasArrange.snap(moving: moving, to: [neighbor], threshold: 8)
+        #expect(snap.origin.x == 100)
+        #expect(snap.guides.contains { $0.axis == .vertical && $0.position == 100 })
+
+        let packed = CanvasArrange.packMasonry([
+            ("a", CGRect(x: 400, y: 400, width: 240, height: 120)),
+            ("b", CGRect(x: 0, y: 10, width: 240, height: 240)),
+            ("c", CGRect(x: 200, y: 50, width: 240, height: 160)),
+            ("d", CGRect(x: 50, y: 300, width: 240, height: 180)),
+        ], columns: 2, gap: 12)
+        #expect(packed.count == 4)
+        let rects = Array(packed.values)
+        for i in rects.indices {
+            for j in rects.indices where j > i {
+                #expect(!rects[i].intersects(rects[j]))
+            }
+        }
+    }
+
+    @Test func heroBentoSeamlessMosaicAndClusterFramesWorkCleanly() throws {
+        let hero = ("hero", CGRect(x: 0, y: 0, width: 160, height: 90), true)
+        let s1 = ("s1", CGRect(x: 0, y: 0, width: 100, height: 100), false)
+        let s2 = ("s2", CGRect(x: 0, y: 0, width: 100, height: 100), false)
+        let s3 = ("s3", CGRect(x: 0, y: 0, width: 160, height: 90), false)
+        let s4 = ("s4", CGRect(x: 0, y: 0, width: 160, height: 90), false)
+        let bento = CanvasArrange.packHeroBento([hero, s1, s2, s3, s4], gap: 4, heroWidth: 420)
+        #expect(bento.count == 5)
+        #expect(bento["hero"]!.width == 420)
+        #expect(bento["hero"]!.width > bento["s1"]!.width)
+
+        let bentoRects = Array(bento.values)
+        for i in bentoRects.indices {
+            for j in bentoRects.indices where j > i {
+                #expect(!bentoRects[i].intersects(bentoRects[j]))
+            }
+        }
+
+        let mosaic = CanvasArrange.packSeamlessMosaic([
+            ("a", CGRect(x: 0, y: 0, width: 200, height: 100)),
+            ("b", CGRect(x: 0, y: 0, width: 100, height: 100)),
+            ("c", CGRect(x: 0, y: 0, width: 100, height: 150)),
+        ], targetWidth: 600, gap: 2, origin: .zero)
+        #expect(mosaic.count == 3)
+        #expect(mosaic.values.map(\.maxX).max() == 600)
+
+        // Cluster frames with palette swatches + tinted placements survive write & `ws.check()`.
+        let f = try Fixture()
+        try f.ws.createBoard("wall", title: "Wall", by: .owner)
+        let note = try f.ws.addItem(.note, title: "Lighting", by: .owner)
+        let placed = CardState(x: 10, y: 20, width: 220, height: 90, z: 2, tint: NoteTint.amber.rawValue)
+        let frame = FrameState(title: "Environment", x: 0, y: 0, width: 620, height: 420, style: "cluster", palette: ["#3A4A5A", "#D68D57"])
+        try f.ws.perform(.card(note.id, from: nil, to: placed), on: "wall", by: .owner)
+        try f.ws.perform(.frame("frame-env", from: nil, to: frame), on: "wall", by: .owner)
+        let loadedCard = f.ws.cards(on: "wall").compactMap(CardState.init).first
+        let loadedFrame = f.ws.frames(on: "wall").compactMap(FrameState.init).first
+        #expect(loadedCard == placed)
+        #expect(loadedFrame == frame)
+        #expect(try f.ws.check().isEmpty)
+    }
 }

@@ -1,13 +1,25 @@
 import AppKit
+import BoardCore
 import SwiftUI
 
-/// The approved look: warm paper or graphite, one signature colour, SF Pro.
+/// The approved look: warm paper or studio obsidian, one signature colour, SF Pro.
 enum Theme {
     static let accent = Color.accentColor
-    static let wall = dynamic(light: 0xF7F6F3, dark: 0x1E1E20)
-    static let card = dynamic(light: 0xFFFFFF, dark: 0x2A2A2D)
-    /// Slightly deeper than the accent, so small accent text stays readable.
-    static let accentText = dynamic(light: 0xC9351F, dark: 0xFF6E52)
+    static let wall = dynamic(light: 0xF6F5F1, dark: 0x161618)
+    static let card = dynamic(light: 0xFFFFFF, dark: 0x242428)
+    static let pillActive = dynamic(light: 0xFFFFFF, dark: 0x34343A)
+    /// Slightly deeper on light and warmer/brighter on dark so small accent labels read cleanly.
+    static let accentText = dynamic(light: 0xC9351F, dark: 0xFF7B61)
+
+    static func noteFill(_ tint: NoteTint) -> Color {
+        switch tint {
+        case .warm: card
+        case .amber: dynamic(light: 0xFFF4E4, dark: 0x30271E)
+        case .sage: dynamic(light: 0xEDF7F0, dark: 0x1E2C23)
+        case .slate: dynamic(light: 0xECF5F7, dark: 0x1D2A2F)
+        case .coral: dynamic(light: 0xFDEFF2, dark: 0x312127)
+        }
+    }
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

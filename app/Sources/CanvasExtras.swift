@@ -19,11 +19,20 @@ struct FrameLayer: View {
             let origin = view.screen(frame.rect.origin)
             let selected = model.selectedFrame == id
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.primary.opacity(0.015))
-                    .strokeBorder(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.primary.opacity(0.14)), lineWidth: selected ? 2 : 1.5)
-                    .allowsHitTesting(false)
-                title(id, frame)
+                if !frame.isCluster || selected {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(frame.isCluster ? Color.clear : Color.primary.opacity(0.015))
+                        .strokeBorder(selected ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.primary.opacity(frame.isCluster ? 0.12 : 0.14)),
+                                      style: StrokeStyle(lineWidth: selected ? 2 : 1.5, dash: frame.isCluster ? [6, 5] : []))
+                        .allowsHitTesting(false)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    title(id, frame)
+                    if frame.isCluster && !frame.palette.isEmpty {
+                        PaletteStrip(hexes: frame.palette)
+                            .padding(.horizontal, 14)
+                    }
+                }
                 grip(id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
@@ -48,8 +57,10 @@ struct FrameLayer: View {
             FrameNameBox(id: id, name: frame.title)
         } else {
             Text(frame.title)
-                .font(.system(size: 15, weight: .bold)).foregroundStyle(.secondary).lineLimit(1)
-                .padding(.horizontal, 14).padding(.vertical, 10)
+                .font(.system(size: frame.isCluster ? 25 : 15, weight: .bold))
+                .foregroundStyle(frame.isCluster ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .lineLimit(1)
+                .padding(.horizontal, 14).padding(.top, frame.isCluster ? 2 : 10).padding(.bottom, frame.isCluster ? 0 : 10)
                 .frame(maxWidth: frame.width - 20, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -72,6 +83,17 @@ struct FrameLayer: View {
                 .contextMenu {
                     Button("Rename Frame") { model.selectFrame(id); model.renamingFrame = id }
                     Button("Zoom to Frame") { model.zoomToFrame(id) }
+                    Button(frame.isCluster ? "Show Box Outline" : "Make Floating Cluster") {
+                        model.setFrameStyle(id, style: frame.isCluster ? nil : "cluster", undo: undo)
+                    }
+                    if let f = model.frames[id], model.cards(in: f).count > 1 {
+                        Divider()
+                        Button("Pack Frame as Hero Bento") { model.packHeroBento(model.cards(in: f), inside: id, undo: undo) }
+                        Button("Pack Frame Seamless (PureRef)") { model.packSeamless(model.cards(in: f), inside: id, undo: undo) }
+                        Button("Pack Frame in Columns") { model.packMasonry(model.cards(in: f), inside: id, undo: undo) }
+                        Button("Pack Frame Tightly") { model.packShelves(model.cards(in: f), inside: id, undo: undo) }
+                        Button("Extract Color Palette") { model.extractPalette(forFrame: id, undo: undo) }
+                    }
                     Divider()
                     Button("Remove Frame (Cards Stay)") { model.selectFrame(id); model.removeSelected(undo: undo) }
                 }
@@ -204,15 +226,16 @@ struct ConnectHandles: View {
     var body: some View {
         let single = model.selectedCards.count == 1 ? model.selectedCards.first : nil
         let dragging: String? = if case .connect(let from, _) = drag { from } else { nil }
-        let show = dragging ?? (model.isTyping || drag != nil ? nil : hovered ?? single)
+        let zoomOK = model.canvasView.zoom >= 0.55
+        let show = dragging ?? (model.isTyping || drag != nil ? nil : (hovered ?? (zoomOK ? single : nil)))
         if case .connect(let from, let point) = drag, let target = target(at: point, from: from), let r = rects[target] {
             RoundedRectangle(cornerRadius: 12).stroke(Theme.accent, lineWidth: 3).frame(width: r.width + 6, height: r.height + 6)
                 .position(x: r.midX, y: r.midY).allowsHitTesting(false)
         }
-        if let show, let r = rects[show] {
+        if let show, let r = rects[show], (dragging != nil || (r.width >= 60 && r.height >= 36)) {
             let spots = [CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.maxX, y: r.midY), CGPoint(x: r.midX, y: r.maxY), CGPoint(x: r.minX, y: r.midY)]
             ForEach(Array(spots.enumerated()), id: \.offset) { _, spot in
-                Circle().fill(Theme.accent).overlay(Circle().stroke(.white, lineWidth: 1.5)).frame(width: 11, height: 11)
+                Circle().fill(Theme.accent).overlay(Circle().stroke(.white, lineWidth: 1.2)).frame(width: 9, height: 9)
                     .padding(5).contentShape(Circle())
                     .onHover { if $0 { hovered = show } }
                     .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(canvasSpace))
@@ -286,9 +309,41 @@ private struct LinkForm: View {
 
 // MARK: notes and groups
 
+private struct PaletteStrip: View {
+    let hexes: [String]
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(hexes, id: \.self) { hex in
+                HStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Color(hexString: hex))
+                        .frame(width: 24, height: 15)
+                        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(.primary.opacity(0.16), lineWidth: 0.7))
+                }
+                .help(hex)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private extension Color {
+    init(hexString: String) {
+        let cleaned = hexString.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        var value: UInt64 = 0
+        Scanner(string: cleaned).scanHexInt64(&value)
+        let r = Double((value >> 16) & 0xFF) / 255.0
+        let g = Double((value >> 8) & 0xFF) / 255.0
+        let b = Double(value & 0xFF) / 255.0
+        self.init(.sRGB, red: r, green: g, blue: b, opacity: 1)
+    }
+}
+
 private struct NoteFace<Content: View>: View {
     var selected: Bool
     var lifted = false
+    var tint: NoteTint = .warm
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -299,10 +354,26 @@ private struct NoteFace<Content: View>: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(alignment: .leading) { Theme.accent.frame(width: 3).padding(.vertical, 11) }
-        .overlay { if selected { RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Theme.accent, lineWidth: 3).padding(-2) } }
-        .shadow(color: .black.opacity(lifted ? 0.28 : 0.10), radius: lifted ? 18 : 6, y: lifted ? 10 : 3)
+        .background(Theme.noteFill(tint), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(alignment: .leading) { accentBar.frame(width: 3).padding(.vertical, 11) }
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Theme.accent, lineWidth: 3).padding(-2)
+            } else {
+                RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.12), lineWidth: 0.8)
+            }
+        }
+        .shadow(color: .black.opacity(lifted ? 0.28 : 0.12), radius: lifted ? 18 : 6, y: lifted ? 10 : 3)
+    }
+
+    private var accentBar: Color {
+        switch tint {
+        case .warm: Theme.accent
+        case .amber: .orange
+        case .sage: .green
+        case .slate: .teal
+        case .coral: .pink
+        }
     }
 }
 
@@ -314,10 +385,11 @@ struct NoteCard: View {
     var body: some View {
         let selected = model.selection == record.id || model.marked.contains(record.id)
         let text = record["text"]?.stringValue ?? record.title
+        let tint = model.cards[record.id]?.tint.flatMap(NoteTint.init(rawValue:)) ?? .warm
         if model.noteDraft?.id == record.id {
             NoteEditor()
         } else {
-            NoteFace(selected: selected, lifted: lifted) {
+            NoteFace(selected: selected, lifted: lifted, tint: tint) {
                 Text(text).font(.system(size: 13, weight: .semibold)).lineLimit(4)
             }
             .contentShape(Rectangle())

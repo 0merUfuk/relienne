@@ -33,7 +33,24 @@ final class AppHost {
 
     static func applyAppearance() {
         let choice = UserDefaults.standard.string(forKey: "appearance")
-        NSApplication.shared.appearance = choice == "light" ? NSAppearance(named: .aqua) : choice == "dark" ? NSAppearance(named: .darkAqua) : nil
+        let resolved: NSAppearance? = choice == "light" ? NSAppearance(named: .aqua) : choice == "dark" ? NSAppearance(named: .darkAqua) : nil
+        NSApplication.shared.appearance = resolved
+        for window in NSApplication.shared.windows {
+            window.appearance = resolved
+            window.contentView?.needsDisplay = true
+            window.displayIfNeeded()
+        }
+    }
+
+    static func setAppearance(_ choice: String) {
+        UserDefaults.standard.set(choice, forKey: "appearance")
+        applyAppearance()
+    }
+
+    static func toggleLightDark() {
+        let current = UserDefaults.standard.string(forKey: "appearance")
+        let isDarkNow: Bool = current == "dark" || (current != "light" && NSApplication.shared.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+        setAppearance(isDarkNow ? "light" : "dark")
     }
 
     /// The 3D views are large and quick to remake, so a week is long enough to keep one.
@@ -58,14 +75,14 @@ struct GameEntry: Identifiable, Equatable {
 
 extension AppModel {
     static var threeDFolder: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "game-canvas")/3d")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "relienne")/3d")
     }
 
     /// Where boards are kept. A copy opened on a test board looks only beside that board.
     var boardsFolder: URL {
         if let board = options.board { return board.deletingLastPathComponent() }
         if let chosen = UserDefaults.standard.string(forKey: "boardsFolder") { return URL(fileURLWithPath: chosen) }
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Game Canvas")
+        return Product.defaultBoardsFolder()
     }
 
     /// Every board in that folder, and the one on screen wherever it is.

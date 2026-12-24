@@ -45,7 +45,11 @@ enum ClickCheck {
         func picture(_ name: String) { draw(window.contentView?.superview, name) }
         func draw(_ view: NSView?, _ name: String) {
             if let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                view.cacheDisplay(in: view.bounds, to: rep)
+                let app = view.window?.appearance ?? NSApp.effectiveAppearance
+                view.window?.layoutIfNeeded()
+                app.performAsCurrentDrawingAppearance {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                }
                 try? rep.representation(using: .png, properties: [:])?.write(to: script.deletingLastPathComponent().appendingPathComponent("\(name).png"))
             }
         }
@@ -73,7 +77,7 @@ enum ClickCheck {
                     try? await Task.sleep(for: .milliseconds(450))
                     picture("f5-" + mode.rawValue.lowercased())
                 }
-                print("PASS: recorded all three views at \(Int(size.width))x\(Int(size.height))")
+                print("PASS: recorded all \(ViewKind.allCases.count) views at \(Int(size.width))x\(Int(size.height))")
                 exit(0)
             case "click", "double", "shift-click":
                 if focused, let root = window.contentView?.superview { takeFirstClick(root) }
@@ -231,9 +235,16 @@ enum ClickCheck {
             case "note": model.newNote()
             case "undo": window.undoManager?.undo()
             case "redo": window.undoManager?.redo()
-            case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
-            case "light": NSApp.appearance = NSAppearance(named: .aqua)
+            case "dark": AppHost.setAppearance("dark")
+            case "light": AppHost.setAppearance("light")
             case "topic": model.addTopic(w.dropFirst().joined(separator: " "), undo: window.undoManager)
+            case "populate": model.populateVisualWall(undo: window.undoManager)
+            case "pureref": model.populatePureRefMosaic(undo: window.undoManager)
+            case "new-canvas": model.newCanvas()
+            case "zoom-frame":
+                let target = w.dropFirst().joined(separator: " ")
+                if let fid = model.frames.first(where: { $0.value.title.hasPrefix(target) })?.key { model.zoomToFrame(fid) }
+            case "focus": model.toggleCanvasFocus()
             case "candidates": model.showCandidates.toggle()
             case "search": model.search = w.dropFirst().joined(separator: " ")
             case "purpose": model.kind = .purpose

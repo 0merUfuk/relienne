@@ -271,19 +271,31 @@ public final class Workspace: Sendable {
 
     /// Puts an item on a canvas (or brings a removed card back).
     @discardableResult
-    public func place(_ itemID: String, on board: String, x: Double, y: Double, width: Double, by actor: Actor) throws -> Record {
+    public func place(_ itemID: String, on board: String, x: Double, y: Double, width: Double,
+                      height: Double? = nil, z: Double? = nil, tint: String? = nil, by actor: Actor) throws -> Record {
         _ = try read(.board(board)); _ = try item(itemID)
         return try write(.placement(board: board, item: itemID), expect: .newOrArchived, action: "place", by: actor) { old in
             var f = old?.fields ?? [:]
             f["archived"] = nil; f["item"] = .string(itemID); f["x"] = .double(x); f["y"] = .double(y); f["width"] = .double(width)
+            f["height"] = height.map(JSONValue.double)
+            f["z"] = z.map(JSONValue.double)
+            f["tint"] = tint.map(JSONValue.string)
             return f
         }
     }
 
     @discardableResult
-    public func move(_ itemID: String, on board: String, rev: Int, x: Double, y: Double, by actor: Actor) throws -> Record {
-        try write(.placement(board: board, item: itemID), expect: .rev(rev), action: "move", by: actor) { old in
-            var f = old!.fields; f["x"] = .double(x); f["y"] = .double(y); return f
+    public func move(_ itemID: String, on board: String, rev: Int, x: Double, y: Double,
+                     width: Double? = nil, height: Double? = nil, clearHeight: Bool = false,
+                     z: Double? = nil, clearZ: Bool = false,
+                     tint: String? = nil, clearTint: Bool = false, by actor: Actor) throws -> Record {
+        try write(.placement(board: board, item: itemID), expect: .rev(rev), action: width != nil ? "resize" : "move", by: actor) { old in
+            var f = old!.fields; f["x"] = .double(x); f["y"] = .double(y)
+            if let width { f["width"] = .double(width) }
+            if let height { f["height"] = .double(height) } else if clearHeight { f["height"] = nil }
+            if let z { f["z"] = .double(z) } else if clearZ { f["z"] = nil }
+            if let tint { f["tint"] = .string(tint) } else if clearTint { f["tint"] = nil }
+            return f
         }
     }
 

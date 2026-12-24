@@ -5,22 +5,33 @@ import Foundation
 public struct FrameState: Equatable, Sendable {
     public var title: String
     public var x: Double, y: Double, width: Double, height: Double
-    public init(title: String, x: Double, y: Double, width: Double, height: Double) {
+    /// Visual style: nil/"box" shows a subtle outline box; "cluster" renders a floating editorial heading + palette strip.
+    public var style: String?
+    /// Optional hex swatches ("#RRGGBB") displayed alongside a cluster header.
+    public var palette: [String]
+
+    public init(title: String, x: Double, y: Double, width: Double, height: Double, style: String? = nil, palette: [String] = []) {
         self.title = title; self.x = x; self.y = y; self.width = width; self.height = height
+        self.style = style; self.palette = palette
     }
     public init?(_ record: Record) {
         guard let x = record["x"]?.numberValue, let y = record["y"]?.numberValue,
               let width = record["width"]?.numberValue, let height = record["height"]?.numberValue else { return nil }
-        self.init(title: record.title, x: x, y: y, width: width, height: height)
+        let style = record["style"]?.stringValue
+        let palette = record["palette"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        self.init(title: record.title, x: x, y: y, width: width, height: height, style: style, palette: palette)
     }
     public var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+    public var isCluster: Bool { style == "cluster" }
 
-    public static let titleBand = 40.0, padding = 20.0, smallest = CGSize(width: 160, height: 100)
-    public static func around(_ cards: [CGRect], title: String) -> FrameState? {
+    public static let titleBand = 40.0, clusterHeader = 66.0, padding = 20.0, smallest = CGSize(width: 160, height: 100)
+    public static func around(_ cards: [CGRect], title: String, style: String? = nil, palette: [String] = []) -> FrameState? {
         guard let first = cards.first else { return nil }
         let all = cards.dropFirst().reduce(first) { $0.union($1) }
-        return FrameState(title: title, x: all.minX - padding, y: all.minY - titleBand - padding,
-                          width: all.width + padding * 2, height: all.height + titleBand + padding * 2)
+        let topBand = style == "cluster" ? clusterHeader : titleBand
+        return FrameState(title: title, x: all.minX - padding, y: all.minY - topBand - padding,
+                          width: all.width + padding * 2, height: all.height + topBand + padding * 2,
+                          style: style, palette: palette)
     }
     /// A card belongs to a frame when its middle is inside it; it then moves with the frame.
     public func holds(_ card: CGRect) -> Bool { rect.contains(CGPoint(x: card.midX, y: card.midY)) }
@@ -136,7 +147,10 @@ extension Workspace {
         case .frame(let id, let from, let to):
             _ = try read(.board(board))
             try set(.frame(board: board, id: id), from: from, to: to, read: FrameState.init, by: actor, name: "frame") { s in
-                ["title": .string(s.title), "x": .double(s.x), "y": .double(s.y), "width": .double(s.width), "height": .double(s.height)]
+                var f: Fields = ["title": .string(s.title), "x": .double(s.x), "y": .double(s.y), "width": .double(s.width), "height": .double(s.height)]
+                f["style"] = s.style.map(JSONValue.string) ?? .null
+                f["palette"] = s.palette.isEmpty ? .null : .array(s.palette.map(JSONValue.string))
+                return f
             }
         case .link(let id, let from, let to):
             if from == nil, let to {
@@ -161,7 +175,10 @@ extension Workspace {
         let action = expected == nil ? "new \(name)" : target == nil ? "remove \(name)" : "change \(name)"
         try write(ref, expect: expected == nil ? .newOrArchived : .rev(record!.rev), action: action, by: actor) { old in
             var f = old?.fields ?? [:]
-            if let target { f.merge(fields(target)) { $1 }; f["archived"] = nil } else { f["archived"] = true }
+            if let target {
+                for (k, v) in fields(target) { f[k] = v == .null ? nil : v }
+                f["archived"] = nil
+            } else { f["archived"] = true }
             return f
         }
     }

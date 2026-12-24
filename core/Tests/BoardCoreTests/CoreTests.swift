@@ -310,4 +310,27 @@ let main = Actor.session("main")
             }
         }
     }
+    @Test func productIdentityAndBoardsFolderFallback() throws {
+        #expect(Product.name == "Relienne")
+        #expect(Product.packageExtension == "gamecanvas")
+        #expect(Schema.jsonSchema().objectValue?["title"]?.stringValue == "Relienne board format \(Product.formatVersion)")
+
+        let fm = FileManager.default
+        let docs = fm.temporaryDirectory.appendingPathComponent("relienne-docs-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: docs) }
+        try fm.createDirectory(at: docs, withIntermediateDirectories: true)
+
+        // Fresh setup prefers ~/Documents/Relienne.
+        #expect(Product.defaultBoardsFolder(in: docs).standardizedFileURL.path == docs.appendingPathComponent("Relienne").standardizedFileURL.path)
+
+        // Existing ~/Documents/Game Canvas folder is preserved automatically when Relienne does not exist.
+        let legacy = docs.appendingPathComponent("Game Canvas")
+        try fm.createDirectory(at: legacy, withIntermediateDirectories: true)
+        #expect(Product.defaultBoardsFolder(in: docs).standardizedFileURL.path == legacy.standardizedFileURL.path)
+
+        // Once ~/Documents/Relienne exists, it takes precedence over legacy.
+        let preferred = docs.appendingPathComponent("Relienne")
+        try fm.createDirectory(at: preferred, withIntermediateDirectories: true)
+        #expect(Product.defaultBoardsFolder(in: docs).standardizedFileURL.path == preferred.standardizedFileURL.path)
+    }
 }

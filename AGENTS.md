@@ -1,4 +1,4 @@
-# Game Canvas: working notes for any agent
+# Relienne: working notes for any agent
 
 Read this before working here, and again after your context is compacted. Written 2026-12-08 by the Claude session that built the app, when the work moved to Codex.
 
@@ -34,7 +34,7 @@ Tests:
 cd core && resource-guard run -- swift test
 ```
 
-Test copy of the app (`build/uitest/Game Canvas Test.app`, its own bundle id). The script is not in git:
+Test copy of the app (`build/uitest/Relienne Test.app`, its own bundle id). The script is not in git:
 
 ```bash
 sh build/uitest/rebuild.sh
@@ -43,13 +43,13 @@ sh build/uitest/rebuild.sh
 Open it on a **copy** of a board. A test copy looks for other games only beside that board:
 
 ```bash
-open -g -n "build/uitest/Game Canvas Test.app" --args --board "<copy>.gamecanvas" --no-sync
+open -g -n "build/uitest/Relienne Test.app" --args --board "<copy>.gamecanvas" --no-sync
 ```
 
 Drop `--no-sync` to test sync. Release app and command:
 
 ```bash
-cd app && xcodegen generate && resource-guard run -- xcodebuild -project GameCanvas.xcodeproj -scheme GameCanvas -configuration Release -derivedDataPath ../build/DerivedData-release build
+cd app && xcodegen generate && resource-guard run -- xcodebuild -project Relienne.xcodeproj -scheme Relienne -configuration Release -derivedDataPath ../build/DerivedData-release build
 ```
 
 ```bash
@@ -59,8 +59,8 @@ cd core && resource-guard run -- swift build -c release --product canvas
 Install, in this order:
 
 1. Copy the board, the installed app and `~/.local/bin/canvas` into `build/backups/<date>-before-<what>/`; check with `diff -rq`.
-2. Quit Game Canvas from its menu and confirm with `pgrep` that it is gone.
-3. Replace `build/DerivedData/Build/Products/Debug/Game Canvas.app` with the Release app (`ditto`), then `codesign --verify --deep` it.
+2. Quit Relienne from its menu and confirm with `pgrep` that it is gone.
+3. Replace `/Applications/Relienne.app` and `build/DerivedData/Build/Products/Debug/Relienne.app` with the Release app (`ditto`), then `codesign --verify --deep` it.
 4. `install -m 755 core/.build/release/canvas ~/.local/bin/canvas`, reopen with `open -g`, run `canvas check`.
 
 Checking by screen:
@@ -75,7 +75,7 @@ Checking by screen:
 - Installed `/Applications/Relienne.app` and updated `build/DerivedData/Build/Products/Debug/Game Canvas.app` and `~/.local/bin/canvas`; verified signatures (`codesign --verify --deep`) and launched `/Applications/Relienne.app`. Live board `canvas check` returned `problems: []`.
 - Remaining open real-pointer checks in [mouse-pass.md](docs/mouse-pass.md): Finder drop, Purpose drag-to-approach, and observing the live Dock badge / silent notification in the background (this shell lacks Accessibility permission).
 - The final review retry on 12 December produced inconclusive pointer results; a fixture need reached the app but the Dock and system notification were not observed. See `docs/final-review-2026-12-12.md`; do not claim closure while the checklist and fresh-session routing remain open.
-- F7: `../game/games/skyscraper-cleaners/RELIENNE.md` (linked by `AGENTS.md` and `CLAUDE.md`) and the project-scoped `game-canvas` skill (`../game-canvas-agent/skills/game-canvas/SKILL.md`, linked into `.claude/skills/` and `.agents/skills/` under `games/skyscraper-cleaners/`) are wired for Skyscraper Cleaners. Fresh-session instruction loading in a newly launched SC chat remains unverified here.
+- F7: `../game/games/skyscraper-cleaners/RELIENNE.md` (linked by `AGENTS.md` and `CLAUDE.md`) and the project-scoped `relienne` skill (`../game-canvas-agent/skills/relienne/SKILL.md`, linked into `.claude/skills/` and `.agents/skills/` under `games/skyscraper-cleaners/`) are wired for Skyscraper Cleaners. Fresh-session instruction loading in a newly launched SC chat remains unverified here.
 - On 13 December, `codex debug prompt-input` confirmed fresh Codex prompt assembly includes the game-scoped instruction and skill in the game-context directory, but not in `know-how`. The existing game-session bridge now points to the scoped instructions; actual Claude routing and existing-session receipt remain unverified. See `docs/mouse-pass.md`.
 - F8: Private GitHub backups live at `0merUfuk/relienne` (source) and `0merUfuk/relienne-board-backup` (Skyscraper Cleaners board).
 - F6/testing artifacts still live under `build/f6/` and `build/f4-worktree/`. Keep `resource-guard` active on all Swift/Xcode builds.

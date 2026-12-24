@@ -7,6 +7,7 @@ let canvasSpace = "canvas"
 /// What the pointer is dragging. Distances are in canvas points, positions on screen.
 enum CanvasDrag: Equatable {
     case cards([String], by: CGSize)
+    case resizeCard(String, from: CardState, to: CGSize)
     case frame(String, held: [String], by: CGSize)
     case resize(String, by: CGSize)
     case marquee(CGRect)
@@ -26,6 +27,7 @@ struct CanvasScreen: View {
     @State private var panStart: CanvasView?
     @State private var pinchStart: CanvasView?
     @State private var drag: CanvasDrag?
+    @State private var snapGuides: [SnapGuide] = []
     @State private var trayDrag: TrayDrag?
     @State private var hovered: String?
 
@@ -38,8 +40,10 @@ struct CanvasScreen: View {
                     LinkLayer(rects: screenRects, drag: drag)
                     GroupBox_(rects: screenRects, drag: drag)
                     cardLayer
+                    SnapGuidesLayer(guides: snapGuides)
                     LinkLabels(rects: screenRects)
                     DraftNote()
+                    CardResizeHandles(rects: screenRects, drag: $drag)
                     ConnectHandles(rects: screenRects, hovered: $hovered, drag: $drag)
                     dropPreview
                 }
@@ -47,13 +51,22 @@ struct CanvasScreen: View {
                 if model.board != nil { LinkBoxView(rects: screenRects, size: proxy.size) }
                 CanvasTabs().padding(14)
                 if model.board != nil {
-                    HStack(alignment: .bottom) {
-                        Tray(drag: $trayDrag, canvasHeight: proxy.size.height)
-                        Spacer(minLength: 12)
-                        ZoomControl()
+                    let w = proxy.size.width
+                    let h = proxy.size.height
+                    let showMini = model.showMinimap && !model.cardsInOrder.isEmpty && w >= 780 && h >= 540
+                    HStack(alignment: .bottom, spacing: 8) {
+                        Tray(drag: $trayDrag, canvasHeight: h, availableWidth: w)
+                        StudioControls(compact: w < 900)
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 10) {
+                            if showMini {
+                                CanvasMinimap(compact: w < 1040)
+                            }
+                            ZoomControl(compact: w < 640, canShowMinimap: w >= 780 && h >= 540)
+                        }
                     }
                     .padding(14)
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+                    .frame(width: w, height: h, alignment: .bottom)
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -83,7 +96,8 @@ struct CanvasScreen: View {
         .onKeyPress(.return) { guard let id = model.selection, model.cards[id] != nil else { return .ignored }; return onCanvas { open(id) } }
         .onKeyPress(keys: [.delete, .deleteForward]) { _ in onCanvas { model.removeSelected(undo: undo) } }
         .onDeleteCommand { _ = onCanvas { model.removeSelected(undo: undo) } }
-        .onKeyPress(.escape) { onCanvas { model.deselect() } }
+        .onKeyPress(.escape) { onCanvas { if model.selection != nil || !model.selectedCards.isEmpty { model.deselect() } else if model.canvasFocus { model.setCanvasFocus(false) } } }
+        .onKeyPress("f") { onCanvas { model.toggleCanvasFocus() } }
     }
 
     /// Return or a double-click: a note opens for writing, anything else opens in Library.
@@ -101,6 +115,7 @@ struct CanvasScreen: View {
         var r = model.rect(id, state)
         switch drag {
         case .cards(let ids, let by) where ids.contains(id): r.origin.x += by.width; r.origin.y += by.height
+        case .resizeCard(let target, _, let size) where target == id: r.size = size
         case .frame(_, let held, let by) where held.contains(id): r.origin.x += by.width; r.origin.y += by.height
         default: break
         }
@@ -195,16 +210,29 @@ struct CanvasScreen: View {
                     }
                     let zoom = model.canvasView.zoom
                     let group = model.selectedCards.contains(id) ? model.selectedCards : [id]
-                    drag = .cards(group, by: CGSize(width: value.translation.width / zoom, height: value.translation.height / zoom))
+                    var delta = CGSize(width: value.translation.width / zoom, height: value.translation.height / zoom)
+                    let disableSnap = NSApp.currentEvent?.modifierFlags.contains(.command) == true
+                    if group.count == 1, model.canvasSnap, !disableSnap, let st = model.cards[id] {
+                        let base = model.rect(id, st)
+                        let moving = CGRect(x: base.minX + delta.width, y: base.minY + delta.height, width: base.width, height: base.height)
+                        let others = model.cardsInOrder.filter { $0.record.id != id }.map { model.rect($0.record.id, $0.state) }
+                        let snapped = CanvasArrange.snap(moving: moving, to: others, threshold: max(4, 8 / zoom))
+                        delta = CGSize(width: snapped.origin.x - base.minX, height: snapped.origin.y - base.minY)
+                        snapGuides = snapped.guides
+                    } else {
+                        snapGuides = []
+                    }
+                    drag = .cards(group, by: delta)
                 }
                 .onEnded { _ in
                     if case .cards(let ids, let by) = drag { model.move(ids, by: by, undo: undo) }
                     drag = nil
+                    snapGuides = []
                 })
             .contextMenu { menu(for: card.record) }
             .scaleEffect(view.zoom, anchor: .topLeading)
             .offset(x: origin.x, y: origin.y)
-            .zIndex(moving ? 1 : 0)
+            .zIndex(moving ? 1000 : 0)
         }
     }
 
@@ -231,7 +259,28 @@ struct CanvasScreen: View {
         Divider()
         Button("Group in a Frame") { pick(); model.groupInFrame(undo: undo) }
         if group.count == 2 { Button("Connect") { model.connectSelected() } }
-        if group.count > 1 { Button("Tidy Selection") { model.tidySelected(undo: undo) } }
+        if group.count > 1 {
+            Button("Pack as Hero Bento") { model.packHeroBento(group, undo: undo) }
+            Button("Pack Seamless Mosaic (PureRef)") { model.packSeamless(group, undo: undo) }
+            Button("Pack in Columns") { model.packMasonry(group, undo: undo) }
+            Button("Pack Tightly") { model.packShelves(group, undo: undo) }
+            Button("Tidy Selection") { model.tidySelected(undo: undo) }
+            Menu("Align") {
+                ForEach(CanvasAlign.allCases, id: \.self) { mode in
+                    Button(mode.rawValue) { model.alignSelected(mode, undo: undo) }
+                }
+            }
+        }
+        if record.type == .note || model.library.pictures(of: record).isEmpty {
+            Menu("Card Color") {
+                ForEach(NoteTint.allCases, id: \.self) { tint in
+                    Button(tint.label) { pick(); model.setCardTint(group, tint: tint, undo: undo) }
+                }
+            }
+        }
+        Divider()
+        Button("Bring to Front") { pick(); model.bringToFront(group, undo: undo) }
+        Button("Send to Back") { pick(); model.sendToBack(group, undo: undo) }
         Divider()
         Button("Remove from Canvas") { pick(); model.removeSelected(undo: undo) }
     }
@@ -272,10 +321,12 @@ struct CanvasScreen: View {
             }
         } else if model.cardsInOrder.isEmpty && model.frames.isEmpty && model.noteDraft == nil && trayDrag == nil {
             ContentUnavailableView {
-                Label("An empty canvas", systemImage: "rectangle.dashed")
+                Label("An empty studio canvas", systemImage: "rectangle.dashed")
             } description: {
-                Text("Drag pictures up from the tray, or double-click to write a note.")
+                Text("Build a visual wall of your game, drag pictures from the tray, or double-click to write a note.")
             } actions: {
+                Button("Populate Art Direction Wall") { model.populateVisualWall(undo: undo) }.buttonStyle(.borderedProminent)
+                Button("PureRef Seamless Wall") { model.populatePureRefMosaic(undo: undo) }
                 Button("New Note") { model.newNote() }
                 Menu("Add a Whole Topic…") {
                     ForEach(model.library.topics().filter { $0.decided > 0 }, id: \.name) { topic in
@@ -312,26 +363,83 @@ struct CanvasCard: View {
     @Environment(AppModel.self) private var model
     let record: Record
     var lifted = false
+    @State private var hovering = false
 
     var body: some View {
         let pictures = model.library.pictures(of: record)
         let selected = model.selection == record.id || model.marked.contains(record.id)
-        VStack(alignment: .leading, spacing: 0) {
-            Group {
-                if let first = pictures.first {
-                    FilePicture(url: model.workspace?.thumbnailURL(of: first))
+        Group {
+            if let first = pictures.first {
+                if model.studioChrome {
+                    studioTile(first: first, selected: selected, count: pictures.count)
                 } else {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Image(systemName: "text.quote").foregroundStyle(.tertiary)
-                        Text(record["quote"]?.stringValue.map { "“\($0)”" } ?? record.title)
-                            .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).lineLimit(3)
+                    captionedTile(first: first, selected: selected)
+                }
+            } else {
+                compactDecisionCard(selected: selected)
+            }
+        }
+        .onHover { hovering = $0 }
+        .contentShape(Rectangle())
+        .help(record.title)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(record.title), \(record.status?.rawValue ?? "")")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { model.selection = record.id }
+    }
+
+    private func studioTile(first: Record, selected: Bool, count: Int) -> some View {
+        let locked = record.status == .locked
+        let corner: CGFloat = model.sharpCorners ? 2.5 : 8.5
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        return FilePicture(url: model.workspace?.thumbnailURL(of: first), side: 900)
+            .saturation(model.valueCheck ? 0 : 1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipShape(shape)
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: 4) {
+                    if count > 1 && record.type == .decision {
+                        Text("\(count)").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 2).background(.black.opacity(0.6), in: Capsule())
                     }
-                    .padding(11).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Color.primary.opacity(0.05))
+                    MediaMark(art: first, small: true)
+                }
+                .padding(5)
+            }
+            .overlay(alignment: .bottomLeading) {
+                // Rest state stays gallery-calm (whisper dot only for locked); full title reveals cleanly on hover/selection.
+                if hovering || selected {
+                    HStack(spacing: 6) {
+                        if locked { Circle().fill(Theme.accent).frame(width: 6, height: 6) }
+                        else if record.status == .chosen { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1.3).frame(width: 6, height: 6) }
+                        Text(record.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(.black.opacity(0.70), in: Capsule())
+                    .padding(6)
+                    .transition(.opacity)
+                } else if locked {
+                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
+                        .overlay(Circle().stroke(.black.opacity(0.35), lineWidth: 0.7))
+                        .padding(6)
                 }
             }
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay { if selected { RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Theme.accent, lineWidth: 3).padding(-3.5) } }
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: corner + 2, style: .continuous).stroke(Theme.accent, lineWidth: 2.5).padding(-1.5)
+                }
+            }
+            .shadow(color: .black.opacity(lifted ? 0.34 : 0.12), radius: lifted ? 18 : 5, y: lifted ? 10 : 2)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+
+    private func captionedTile(first: Record, selected: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FilePicture(url: model.workspace?.thumbnailURL(of: first), side: 900)
+                .saturation(model.valueCheck ? 0 : 1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: model.sharpCorners ? 2 : 6, style: .continuous))
+                .overlay { if selected { RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Theme.accent, lineWidth: 3).padding(-3.5) } }
             HStack(alignment: .top, spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(record.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -341,17 +449,41 @@ struct CanvasCard: View {
                 Pin(status: record.status)
             }
             .padding(.horizontal, 2).padding(.top, 8)
-            Spacer(minLength: 0)
         }
         .padding(8)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .shadow(color: .black.opacity(lifted ? 0.28 : 0.10), radius: lifted ? 18 : 6, y: lifted ? 10 : 3)
-        .contentShape(Rectangle())
-        .help(record.title)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(record.title), \(record.status?.rawValue ?? "")")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { model.selection = record.id }
+    }
+
+    private func compactDecisionCard(selected: Bool) -> some View {
+        let locked = record.status == .locked
+        let tint = model.cards[record.id]?.tint.flatMap(NoteTint.init(rawValue:)) ?? .warm
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(record.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.primary).lineLimit(2)
+                Spacer(minLength: 4)
+                Pin(status: record.status)
+            }
+            if let quote = record["quote"]?.stringValue, !quote.isEmpty, quote != record.title {
+                Text("“\(quote)”").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.noteFill(tint), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(alignment: .leading) {
+            if locked { Theme.accent.frame(width: 3).padding(.vertical, 8) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Theme.accent, lineWidth: 3).padding(-2)
+            } else {
+                RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.primary.opacity(0.12), lineWidth: 1)
+            }
+        }
+        .shadow(color: .black.opacity(lifted ? 0.28 : 0.12), radius: lifted ? 16 : 5, y: lifted ? 8 : 2)
     }
 
     private var facts: String {
@@ -414,43 +546,61 @@ struct Tray: View {
     @Environment(\.undoManager) private var undo
     @Binding var drag: TrayDrag?
     let canvasHeight: CGFloat
+    var availableWidth: CGFloat = 1200
     @State private var showingAll = false
+
+    private var maxThumbs: Int { availableWidth >= 960 ? 4 : availableWidth >= 660 ? 2 : 0 }
 
     var body: some View {
         let items = model.trayItems
         HStack(spacing: 9) {
-            Image(systemName: "tray").foregroundStyle(.secondary)
-            Text(items.isEmpty ? "Everything is on this canvas" : "Not on this canvas" + (model.topic.map { " · \($0)" } ?? ""))
-                .font(.system(size: 12, weight: .semibold)).fixedSize()
-            ForEach(items.prefix(4), id: \.id) { item in
-                TrayThumb(record: item)
-                    .opacity(drag?.id == item.id ? 0.35 : 1)
-                    .onTapGesture {
-                        model.selection = item.id
-                        if NSApp.currentEvent?.clickCount == 2 { model.place(item.id, near: model.centreSpot, undo: undo) }
+            if maxThumbs == 0 {
+                Button { showingAll = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "tray").foregroundStyle(.secondary)
+                        Text(items.isEmpty ? "All placed" : "\(items.count)").font(.system(size: 12, weight: .semibold).monospacedDigit())
                     }
-                    .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(canvasSpace))
-                        .onChanged { value in
-                            if drag == nil { model.selection = item.id }
-                            drag = TrayDrag(id: item.id, at: value.location)
+                }
+                .buttonStyle(.plain)
+                .help("Show items not on this canvas")
+                .popover(isPresented: $showingAll, arrowEdge: .top) { TrayList() }
+            } else {
+                Image(systemName: "tray").foregroundStyle(.secondary)
+                if availableWidth >= 960 {
+                    Text(items.isEmpty ? "Everything is on this canvas" : "Not on this canvas" + (model.topic.map { " · \($0)" } ?? ""))
+                        .font(.system(size: 12, weight: .semibold)).fixedSize()
+                }
+                ForEach(items.prefix(maxThumbs), id: \.id) { item in
+                    TrayThumb(record: item)
+                        .opacity(drag?.id == item.id ? 0.35 : 1)
+                        .onTapGesture {
+                            model.selection = item.id
+                            if NSApp.currentEvent?.clickCount == 2 { model.place(item.id, near: model.centreSpot, undo: undo) }
                         }
-                        .onEnded { value in
-                            // Letting go back over the tray cancels.
-                            if value.location.y < canvasHeight - 76 {
-                                let width = CardState.defaultWidth, middle = model.canvasView.canvas(value.location)
-                                model.place(item.id, near: CGPoint(x: middle.x - width / 2, y: middle.y - CardState.height(width: width) / 2), exactly: true, undo: undo)
+                        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(canvasSpace))
+                            .onChanged { value in
+                                if drag == nil { model.selection = item.id }
+                                drag = TrayDrag(id: item.id, at: value.location)
                             }
-                            drag = nil
-                        })
-            }
-            if items.count > 4 {
-                Button("+\(items.count - 4)") { showingAll = true }
-                    .buttonStyle(.plain).font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
-                    .help("Show everything that isn't on this canvas")
-                    .popover(isPresented: $showingAll, arrowEdge: .top) { TrayList() }
+                            .onEnded { value in
+                                // Letting go back over the tray cancels.
+                                if value.location.y < canvasHeight - 76 {
+                                    let width = CardState.defaultWidth, middle = model.canvasView.canvas(value.location)
+                                    model.place(item.id, near: CGPoint(x: middle.x - width / 2, y: middle.y - CardState.height(width: width) / 2), exactly: true, undo: undo)
+                                }
+                                drag = nil
+                            })
+                }
+                if items.count > maxThumbs {
+                    Button("+\(items.count - maxThumbs)") { showingAll = true }
+                        .buttonStyle(.plain).font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                        .help("Show everything that isn't on this canvas")
+                        .popover(isPresented: $showingAll, arrowEdge: .top) { TrayList() }
+                }
             }
         }
-        .padding(.horizontal, 14).frame(height: 48)
+        .padding(.horizontal, maxThumbs == 0 ? 12 : 14).frame(height: maxThumbs == 0 ? 40 : 48)
+        .background(Theme.wall.opacity(0.84), in: Capsule())
         .glassEffect(.regular, in: Capsule())
     }
 }
@@ -513,17 +663,277 @@ private struct TrayList: View {
 
 struct ZoomControl: View {
     @Environment(AppModel.self) private var model
+    var compact = false
+    var canShowMinimap = true
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button { model.zoom(to: model.canvasView.zoom / 1.25) } label: { Image(systemName: "minus") }.help("Zoom Out (⌘−)").accessibilityLabel("Zoom Out")
-            Button { model.zoom(to: 1) } label: { Text("\(Int((model.canvasView.zoom * 100).rounded()))%").monospacedDigit().frame(width: 42) }.help("Actual Size")
-            Button { model.zoom(to: model.canvasView.zoom * 1.25) } label: { Image(systemName: "plus") }.help("Zoom In (⌘+)").accessibilityLabel("Zoom In")
+        HStack(spacing: compact ? 8 : 12) {
+            if !model.inGraph && canShowMinimap {
+                Button { model.showMinimap.toggle() } label: {
+                    Image(systemName: model.showMinimap ? "map.fill" : "map")
+                        .foregroundStyle(model.showMinimap ? Theme.accentText : .secondary)
+                }
+                .help("Toggle Minimap")
+                .accessibilityLabel("Toggle Minimap")
+                Divider().frame(height: 16)
+            }
+            if !compact {
+                Button { model.zoom(to: model.canvasView.zoom / 1.25) } label: { Image(systemName: "minus") }.help("Zoom Out (⌘−)").accessibilityLabel("Zoom Out")
+            }
+            Button { model.zoom(to: 1) } label: { Text("\(Int((model.canvasView.zoom * 100).rounded()))%").monospacedDigit().frame(width: 40) }.help("Actual Size")
+            if !compact {
+                Button { model.zoom(to: model.canvasView.zoom * 1.25) } label: { Image(systemName: "plus") }.help("Zoom In (⌘+)").accessibilityLabel("Zoom In")
+            }
             Button { model.zoomToFit() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.help("Zoom to Fit (⌘0)").accessibilityLabel("Zoom to Fit")
         }
         .buttonStyle(.plain).font(.system(size: 12.5, weight: .medium))
-        .padding(.horizontal, 16).frame(height: 40)
+        .padding(.horizontal, compact ? 12 : 16).frame(height: 40)
+        .background(Theme.wall.opacity(0.84), in: Capsule())
         .glassEffect(.regular, in: Capsule())
+    }
+}
+
+/// Smart alignment guides drawn across matching card edges/centers during drag.
+private struct SnapGuidesLayer: View {
+    @Environment(AppModel.self) private var model
+    let guides: [SnapGuide]
+
+    var body: some View {
+        if !guides.isEmpty {
+            let view = model.canvasView
+            Canvas { context, _ in
+                for g in guides {
+                    var path = Path()
+                    if g.axis == .vertical {
+                        let a = view.screen(CGPoint(x: g.position, y: g.start))
+                        let b = view.screen(CGPoint(x: g.position, y: g.end))
+                        path.move(to: a); path.addLine(to: b)
+                    } else {
+                        let a = view.screen(CGPoint(x: g.start, y: g.position))
+                        let b = view.screen(CGPoint(x: g.end, y: g.position))
+                        path.move(to: a); path.addLine(to: b)
+                    }
+                    context.stroke(path, with: .color(Theme.accent.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Corner resize handle for the single selected card on the studio canvas.
+private struct CardResizeHandles: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var undo
+    let rects: [String: CGRect]
+    @Binding var drag: CanvasDrag?
+
+    var body: some View {
+        let single = model.selectedCards.count == 1 ? model.selectedCards.first : nil
+        if let id = single, model.noteDraft == nil, let r = rects[id], r.width >= 56, r.height >= 36, let state = model.cards[id] {
+            let handlePos = CGPoint(x: r.maxX, y: r.maxY)
+            Circle()
+                .fill(Theme.card)
+                .overlay(Circle().strokeBorder(Theme.accent, lineWidth: 1.8))
+                .frame(width: 10, height: 10)
+                .padding(5)
+                .contentShape(Circle())
+                .position(handlePos)
+                .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(canvasSpace))
+                    .onChanged { value in
+                        let zoom = model.canvasView.zoom
+                        let base = model.rect(id, state)
+                        let newW = max(CardState.minWidth, min(CardState.maxWidth, base.width + value.translation.width / zoom))
+                        let freeAspect = NSApp.currentEvent?.modifierFlags.contains(.option) == true || model.library.all[id]?.type == .note
+                        let ratio = base.height > 0 ? base.width / base.height : (16.0 / 9.0)
+                        let newH = freeAspect
+                            ? max(48.0, base.height + value.translation.height / zoom)
+                            : max(48.0, (newW / ratio).rounded())
+                        drag = .resizeCard(id, from: state, to: CGSize(width: newW.rounded(), height: newH))
+                    }
+                    .onEnded { _ in
+                        if case .resizeCard(let target, _, let size) = drag {
+                            model.resizeCard(target, to: size, undo: undo)
+                        }
+                        drag = nil
+                    })
+                .help("Drag to resize (hold ⌥ for free aspect)")
+        }
+    }
+}
+
+/// Studio Wall controls next to Tray: Minimal Chrome toggle, Snap toggle, Pack & Populate.
+private struct StudioControls: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var undo
+    var compact = false
+
+    var body: some View {
+        @Bindable var model = model
+        HStack(spacing: 10) {
+            Menu {
+                Button("Populate Art Direction Wall (Hero Bento)") { model.populateVisualWall(undo: undo) }
+                Button("Populate PureRef Seamless Wall") { model.populatePureRefMosaic(undo: undo) }
+                if model.selectedCards.count > 1 {
+                    Divider()
+                    Button("Pack Selection as Hero Bento") { model.packHeroBento(model.selectedCards, undo: undo) }
+                    Button("Pack Selection Seamless (PureRef)") { model.packSeamless(model.selectedCards, undo: undo) }
+                    Button("Pack Selection in Columns") { model.packMasonry(model.selectedCards, undo: undo) }
+                    Button("Pack Selection Tightly") { model.packShelves(model.selectedCards, undo: undo) }
+                } else if model.cardsInOrder.count > 1 {
+                    Divider()
+                    Button("Pack Canvas as Hero Bento") { model.packHeroBento(model.cardsInOrder.map(\.record.id), undo: undo) }
+                    Button("Pack Canvas Seamless (PureRef)") { model.packSeamless(model.cardsInOrder.map(\.record.id), undo: undo) }
+                    Button("Pack Canvas in Columns") { model.packMasonry(model.cardsInOrder.map(\.record.id), undo: undo) }
+                    Button("Pack Canvas Tightly") { model.packShelves(model.cardsInOrder.map(\.record.id), undo: undo) }
+                }
+                if !model.library.topics().isEmpty {
+                    Divider()
+                    Menu("Add a Topic…") {
+                        ForEach(model.library.topics().filter { $0.decided > 0 }, id: \.name) { t in
+                            Button("\(t.name) · \(t.decided)") { model.addTopic(t.name, undo: undo) }
+                        }
+                    }
+                }
+            } label: {
+                Label("Wall", systemImage: "square.grid.2x2")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Populate visual wall or pack cards")
+
+            Divider().frame(height: 16)
+
+            Button { model.toggleCanvasFocus() } label: {
+                Image(systemName: model.canvasFocus ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .foregroundStyle(model.canvasFocus ? Theme.accentText : .secondary)
+            }
+            .buttonStyle(.plain)
+            .help("Toggle Full-Canvas Focus Mode (F)")
+
+            if compact {
+                Menu {
+                    Toggle("Clean Gallery Tiles", isOn: $model.studioChrome)
+                    Toggle("Sharp PureRef Corners", isOn: $model.sharpCorners)
+                    Toggle("Value Check (Grayscale)", isOn: $model.valueCheck)
+                    Toggle("Smart Alignment Guides", isOn: $model.canvasSnap)
+                } label: {
+                    Image(systemName: "slider.horizontal.3").foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Canvas Display Options")
+            } else {
+                Button { model.studioChrome.toggle() } label: {
+                    Image(systemName: model.studioChrome ? "photo.on.rectangle" : "rectangle.bottomthird.inset.filled")
+                        .foregroundStyle(model.studioChrome ? Theme.accentText : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help(model.studioChrome ? "Clean gallery tiles (click for Captions)" : "Captions visible (click for Clean tiles)")
+
+                Button { model.sharpCorners.toggle() } label: {
+                    Image(systemName: model.sharpCorners ? "square" : "app")
+                        .foregroundStyle(model.sharpCorners ? Theme.accentText : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help(model.sharpCorners ? "Sharp PureRef corners (click for Rounded)" : "Rounded corners (click for Sharp)")
+
+                Button { model.valueCheck.toggle() } label: {
+                    Image(systemName: "circle.lefthalf.striped.horizontal")
+                        .foregroundStyle(model.valueCheck ? Theme.accentText : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Value Check (Grayscale)")
+
+                Button { model.canvasSnap.toggle() } label: {
+                    Image(systemName: "align.horizontal.left")
+                        .foregroundStyle(model.canvasSnap ? Theme.accentText : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Toggle smart alignment guides (hold ⌘ to bypass)")
+            }
+        }
+        .font(.system(size: 12, weight: .medium))
+        .padding(.horizontal, 14).frame(height: 40)
+        .background(Theme.wall.opacity(0.84), in: Capsule())
+        .glassEffect(.regular, in: Capsule())
+    }
+}
+
+/// Interactive corner minimap showing frames, cards, and viewport rectangle for navigating large boards.
+private struct CanvasMinimap: View {
+    @Environment(AppModel.self) private var model
+    var compact = false
+    private var mapSize: CGSize { compact ? CGSize(width: 138, height: 88) : CGSize(width: 172, height: 110) }
+
+    var body: some View {
+        if let content = model.contentBounds {
+            let padded = content.insetBy(dx: -80, dy: -80)
+            let scale = min(mapSize.width / max(padded.width, 1), mapSize.height / max(padded.height, 1))
+            let drawW = padded.width * scale, drawH = padded.height * scale
+            let offX = (mapSize.width - drawW) / 2, offY = (mapSize.height - drawH) / 2
+            let view = model.canvasView
+            let vp = CGRect(
+                origin: view.canvas(.zero),
+                size: CGSize(width: model.canvasSize.width / view.zoom, height: model.canvasSize.height / view.zoom)
+            )
+            let vpMini = CGRect(
+                x: offX + (vp.minX - padded.minX) * scale,
+                y: offY + (vp.minY - padded.minY) * scale,
+                width: max(8, vp.width * scale),
+                height: max(8, vp.height * scale)
+            )
+
+            Canvas { ctx, _ in
+                for (_, frame) in model.frames {
+                    let r = CGRect(
+                        x: offX + (frame.x - padded.minX) * scale,
+                        y: offY + (frame.y - padded.minY) * scale,
+                        width: max(4, frame.width * scale),
+                        height: max(4, frame.height * scale)
+                    )
+                    ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(.primary.opacity(0.06)))
+                    ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(.primary.opacity(0.18)), lineWidth: 0.6)
+                }
+                for item in model.cardsInOrder {
+                    let cr = model.rect(item.record.id, item.state)
+                    let r = CGRect(
+                        x: offX + (cr.minX - padded.minX) * scale,
+                        y: offY + (cr.minY - padded.minY) * scale,
+                        width: max(2.5, cr.width * scale),
+                        height: max(2.5, cr.height * scale)
+                    )
+                    let isSel = model.selection == item.record.id || model.marked.contains(item.record.id)
+                    let c: Color = isSel || item.record.status == .locked ? Theme.accent : .primary.opacity(0.38)
+                    ctx.fill(Path(roundedRect: r, cornerRadius: 1), with: .color(c))
+                }
+                let bounds = CGRect(origin: .zero, size: mapSize).insetBy(dx: 1.5, dy: 1.5)
+                let clampedVP = vpMini.intersection(bounds)
+                if !clampedVP.isNull && clampedVP.width > 1 && clampedVP.height > 1 {
+                    ctx.fill(Path(roundedRect: clampedVP, cornerRadius: 2.5), with: .color(Theme.accent.opacity(0.08)))
+                    ctx.stroke(Path(roundedRect: clampedVP, cornerRadius: 2.5), with: .color(Theme.accent.opacity(0.85)), lineWidth: 1.2)
+                }
+            }
+            .frame(width: mapSize.width, height: mapSize.height)
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let targetCanvas = CGPoint(
+                        x: padded.minX + (value.location.x - offX) / scale,
+                        y: padded.minY + (value.location.y - offY) / scale
+                    )
+                    let newOffset = CGSize(
+                        width: model.canvasSize.width / 2 - targetCanvas.x * view.zoom,
+                        height: model.canvasSize.height / 2 - targetCanvas.y * view.zoom
+                    )
+                    model.setCanvasView(CanvasView(zoom: view.zoom, offset: newOffset))
+                })
+            .padding(6)
+            .background(Theme.card.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.10), lineWidth: 1))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
     }
 }
 

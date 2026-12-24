@@ -48,6 +48,7 @@ struct LibraryContent: View {
 }
 
 let cardColumns = [GridItem(.adaptive(minimum: 236, maximum: 380), spacing: 20, alignment: .top)]
+let decisionColumns = [GridItem(.adaptive(minimum: 220, maximum: 360), spacing: 12, alignment: .top)]
 
 struct SectionHeading: View {
     let title: String, detail: String
@@ -86,8 +87,17 @@ struct TopicView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         SectionHeading(title: s.name, detail: "\(s.decided.filter { $0.status == .locked }.count) locked · \(s.decided.filter { $0.status == .chosen }.count) chosen")
                         if !s.decided.isEmpty {
-                            LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 24) {
-                                ForEach(s.decided, id: \.id) { Card(record: $0).id($0.id) }
+                            let textOnly = s.decided.filter { model.library.pictures(of: $0).isEmpty }
+                            let withMedia = s.decided.filter { !model.library.pictures(of: $0).isEmpty }
+                            if !textOnly.isEmpty {
+                                LazyVGrid(columns: decisionColumns, alignment: .leading, spacing: 10) {
+                                    ForEach(textOnly, id: \.id) { DecisionChipCard(record: $0).id($0.id) }
+                                }
+                            }
+                            if !withMedia.isEmpty {
+                                LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 24) {
+                                    ForEach(withMedia, id: \.id) { Card(record: $0).id($0.id) }
+                                }
                             }
                         }
                         if !s.candidates.isEmpty {
@@ -120,16 +130,26 @@ struct Card: View {
                 if let first = pictures.first {
                     FilePicture(url: model.workspace?.thumbnailURL(of: first))
                 } else {
-                    // A decision that names no picture shows its own words rather than a picture that might be wrong.
-                    VStack(alignment: .leading, spacing: 8) {
-                        Image(systemName: "text.quote").foregroundStyle(.tertiary)
-                        Text(record["quote"]?.stringValue.map { "“\($0)”" } ?? record.title)
-                            .font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).lineLimit(4)
+                    // A decision without pictures renders compactly rather than inside an empty 16:9 image frame.
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "text.quote").font(.system(size: 11)).foregroundStyle(.tertiary)
+                            Spacer()
+                            Pin(status: record.status)
+                        }
+                        Text(record.title).font(Theme.label).lineLimit(2)
+                        if let quote = record["quote"]?.stringValue, quote != record.title {
+                            Text("“\(quote)”").font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Text(caption ?? facts).font(Theme.fact).foregroundStyle(.tertiary).lineLimit(1)
                     }
-                    .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Theme.card)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 1))
                 }
             }
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .modifier(CardAspect(hasMedia: !pictures.isEmpty))
             .overlay {
                 if pictures.contains(where: { model.moved.contains($0.id) }) {
                     ZStack { Color.black.opacity(0.45)
@@ -166,13 +186,15 @@ struct Card: View {
             .shadow(color: .black.opacity(hovering ? 0.22 : 0.12), radius: hovering ? 12 : 7, y: hovering ? 6 : 3)
             .overlay { if selected { RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(Theme.accent, lineWidth: 3).padding(-4.5) } }
 
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(record.title).font(Theme.label).lineLimit(1)
-                    Text(caption ?? facts).font(Theme.fact).foregroundStyle(.tertiary).lineLimit(1)
+            if !pictures.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(record.title).font(Theme.label).lineLimit(1)
+                        Text(caption ?? facts).font(Theme.fact).foregroundStyle(.tertiary).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Pin(status: record.status)
                 }
-                Spacer(minLength: 4)
-                Pin(status: record.status)
             }
         }
         .contentShape(Rectangle())
@@ -205,6 +227,68 @@ struct Card: View {
     private var facts: String {
         let it = record["iteration"]?.stringValue ?? model.library.pictures(of: record).first?["iteration"]?.stringValue
         let day = record.type == .art ? nil : shortDay(record["decidedOn"]?.stringValue)
+        return [it, day].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+private struct CardAspect: ViewModifier {
+    let hasMedia: Bool
+    func body(content: Content) -> some View {
+        if hasMedia { content.aspectRatio(16.0 / 9.0, contentMode: .fit) } else { content }
+    }
+}
+
+/// Compact typographic card for text-only decisions in Library so missing images never create blank 16:9 tiles.
+struct DecisionChipCard: View {
+    @Environment(AppModel.self) private var model
+    let record: Record
+    @State private var hovering = false
+
+    var body: some View {
+        let selected = model.selection == record.id
+        let locked = record.status == .locked
+        let quote = record["quote"]?.stringValue
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(record.title).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                Spacer(minLength: 4)
+                Pin(status: record.status)
+            }
+            if let quote, !quote.isEmpty, quote != record.title {
+                Text("“\(quote)”").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if !facts.isEmpty {
+                Text(facts).font(Theme.fact).foregroundStyle(.tertiary).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(alignment: .leading) {
+            if locked { Theme.accent.frame(width: 3).padding(.vertical, 8) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(selected ? Theme.accent : .primary.opacity(hovering ? 0.18 : 0.08), lineWidth: selected ? 2 : 1)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { model.focusWall(selecting: record.id) }
+        .contextMenu {
+            Button("Copy for Chat") { model.selection = record.id; model.copyForChat(record) }
+            if AppModel.webLink(record) != nil { Button("Open Decision Page") { model.selection = record.id; model.openPage() } }
+            if record.type == .decision {
+                Divider()
+                StatusItems(record: record)
+            }
+        }
+        .help(record.title)
+    }
+
+    private var facts: String {
+        let it = record["iteration"]?.stringValue
+        let day = shortDay(record["decidedOn"]?.stringValue)
         return [it, day].compactMap { $0 }.joined(separator: " · ")
     }
 }
@@ -320,11 +404,20 @@ struct SearchView: View {
         } else {
             LazyVStack(alignment: .leading, spacing: 30) {
                 if !found.decided.isEmpty {
+                    let textOnly = found.decided.filter { model.library.pictures(of: $0).isEmpty }
+                    let withMedia = found.decided.filter { !model.library.pictures(of: $0).isEmpty }
                     VStack(alignment: .leading, spacing: 14) {
                         SectionHeading(title: "Decided", detail: "\(found.decided.count)")
-                        LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 24) {
-                            ForEach(found.decided, id: \.id) { r in
-                                Card(record: r, versions: r.type == .art ? model.library.versions(of: r).count : 1).id(r.id)
+                        if !textOnly.isEmpty {
+                            LazyVGrid(columns: decisionColumns, alignment: .leading, spacing: 10) {
+                                ForEach(textOnly, id: \.id) { DecisionChipCard(record: $0).id($0.id) }
+                            }
+                        }
+                        if !withMedia.isEmpty {
+                            LazyVGrid(columns: cardColumns, alignment: .leading, spacing: 24) {
+                                ForEach(withMedia, id: \.id) { r in
+                                    Card(record: r, versions: r.type == .art ? model.library.versions(of: r).count : 1).id(r.id)
+                                }
                             }
                         }
                     }

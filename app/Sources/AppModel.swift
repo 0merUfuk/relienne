@@ -6,8 +6,18 @@ import SwiftUI
 enum SidebarChoice: Hashable { case needsYou, everything, topic(String) }
 enum LibraryMode: String, CaseIterable, Codable { case topic = "By Topic", date = "By Date" }
 enum ViewKind: String, CaseIterable, Codable { case library = "Library", purpose = "Purpose", canvas = "Canvas" }
-/// Inside Canvas: the whole board as a web, or the card canvases you arrange by hand.
-enum CanvasMode: String, CaseIterable, Codable { case graph = "Graph", layouts = "My Layouts" }
+/// Inside Canvas: the spatial studio wall, or the web connections explorer.
+enum CanvasMode: String, CaseIterable, Codable {
+    case layouts = "Studio Wall", graph = "Connections"
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        switch raw {
+        case "Connections", "Graph": self = .graph
+        default: self = .layouts
+        }
+    }
+}
 
 struct WindowView: Codable, Equatable {
     var kind: ViewKind
@@ -54,9 +64,14 @@ final class AppModel {
             if kind == .purpose && oldValue != .purpose && !search.isEmpty {
                 search = ""
             }
+            if kind != .canvas && canvasFocus { setCanvasFocus(false) }
         }
     }
-    var canvasMode: CanvasMode = .graph
+    var canvasMode: CanvasMode = .layouts {
+        didSet {
+            if canvasMode != .layouts && canvasFocus { setCanvasFocus(false) }
+        }
+    }
     // The graph. See AppModel+Graph.swift.
     var graph = BoardGraph(items: [], links: [])
     /// Where each dot sits, in layout units (canvas points = × GraphLayout.worldScale).
@@ -148,6 +163,21 @@ final class AppModel {
     /// Where each canvas is scrolled and zoomed to, while the app is open.
     var canvasViews: [String: CanvasView] = [:]
     var canvasSize: CGSize = .zero
+    var studioChrome = UserDefaults.standard.object(forKey: "canvasMinimal") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(studioChrome, forKey: "canvasMinimal") }
+    }
+    var canvasSnap = UserDefaults.standard.object(forKey: "canvasSnap") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(canvasSnap, forKey: "canvasSnap") }
+    }
+    var showMinimap = UserDefaults.standard.object(forKey: "canvasMinimap") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showMinimap, forKey: "canvasMinimap") }
+    }
+    var sharpCorners = UserDefaults.standard.object(forKey: "canvasSharp") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(sharpCorners, forKey: "canvasSharp") }
+    }
+    var valueCheck = false
+    var canvasFocus = false
+    @ObservationIgnored var inspectorBeforeFocus = true
     var renaming: String?
     var frameLayouts: [String: [String: FrameState]] = [:]
     var links: [String: LinkState] = [:]
@@ -401,8 +431,7 @@ final class AppModel {
     private func open3D(_ art: Record) {
         guard !preparing3D, let ws = workspace, let source = files(of: art).first?.url,
               let print = art["files"]?.arrayValue?.first?.objectValue?["fingerprint"]?.stringValue else { return }
-        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "game-canvas")/3d/\(print.prefix(20))")
+        let folder = Self.threeDFolder.appendingPathComponent(String(print.prefix(20)))
         let view = folder.appendingPathComponent((source.lastPathComponent as NSString).deletingPathExtension + ".usdz")
         let still = ws.thumbnailURL(of: art)
         func show(_ url: URL) { quickLookItems = [url]; quickLook = url }

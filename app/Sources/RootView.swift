@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("appearance") private var appearance = "system"
 
     var body: some View {
         @Bindable var model = model
@@ -30,18 +31,23 @@ struct RootView: View {
         .alert("Relienne", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(model.errorMessage ?? "") }
+        .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
     }
 }
 
 struct LibraryWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.undoManager) private var undo
-    @State private var compact = false
+    @State private var windowWidth: CGFloat = 1440
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+
+    private var compactToolbar: Bool { windowWidth < 1040 }
+    private var ultraCompactToolbar: Bool { windowWidth < 860 }
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
-            SidebarView().navigationSplitViewColumnWidth(min: 176, ideal: compact ? 190 : 232, max: 300)
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SidebarView().navigationSplitViewColumnWidth(min: 176, ideal: compactToolbar ? 190 : 232, max: 300)
         } detail: {
             Group {
                 if model.kind == .canvas {
@@ -66,22 +72,28 @@ struct LibraryWindow: View {
                 model.dropCount = targeted ? 1 : 0
             }
             .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, model.kind == .canvas ? 74 : 18) }
-            .inspector(isPresented: $model.showInspector) { InspectorView().inspectorColumnWidth(min: 245, ideal: compact ? 255 : 300, max: 420) }
+            .inspector(isPresented: $model.showInspector) { InspectorView().inspectorColumnWidth(min: 245, ideal: compactToolbar ? 255 : 300, max: 420) }
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    HStack(spacing: 12) {
-                        Picker("View", selection: $model.kind) { ForEach(ViewKind.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                            .pickerStyle(.segmented).fixedSize()
-                        if model.kind == .canvas {
-                            let canvasPicker = Picker("Canvas", selection: $model.canvasMode) {
-                                ForEach(CanvasMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    HStack(spacing: 8) {
+                        if ultraCompactToolbar {
+                            Picker("View", selection: $model.kind) {
+                                ForEach(ViewKind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                             }
-                            if compact {
-                                canvasPicker.pickerStyle(.menu).fixedSize()
+                            .pickerStyle(.menu).fixedSize()
+                        } else {
+                            ToolbarPillPicker("View", options: ViewKind.allCases, selection: $model.kind)
+                        }
+                        if model.kind == .canvas {
+                            if compactToolbar {
+                                Picker("Canvas", selection: $model.canvasMode) {
+                                    ForEach(CanvasMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                                }
+                                .pickerStyle(.menu).fixedSize()
                             } else {
-                                canvasPicker.pickerStyle(.segmented).fixedSize()
+                                ToolbarPillPicker("Canvas", options: CanvasMode.allCases, selection: $model.canvasMode)
                             }
                         }
                     }
@@ -96,7 +108,10 @@ struct LibraryWindow: View {
             }
             .searchable(text: $model.search, placement: .toolbar, prompt: "Search")
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width < 960 } action: { compact = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        .onChange(of: model.canvasFocus) { _, on in
+            withAnimation(.smooth(duration: 0.2)) { columnVisibility = on ? .detailOnly : .all }
+        }
         .onChange(of: model.windowView) { _, _ in model.rememberWindowView() }
         // One Undo history for the whole window, so Edit ▸ Undo covers Library as well as Canvas.
         .onChange(of: undo, initial: true) { _, history in model.canvasUndo = history }
@@ -142,5 +157,50 @@ struct LibraryWindow: View {
         if let id = model.openRound, let round = model.library.all[id] { return round.title }
         let decided = model.library.decided(topic: model.topic)
         return "\(decided.filter { $0.status == .locked }.count) locked · \(decided.filter { $0.status == .chosen }.count) chosen"
+    }
+}
+
+private struct ToolbarPillPicker<Option: RawRepresentable & Hashable>: View where Option.RawValue == String {
+    let label: String
+    let options: [Option]
+    @Binding var selection: Option
+
+    init(_ label: String, options: [Option], selection: Binding<Option>) {
+        self.label = label
+        self.options = options
+        _selection = selection
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { option in
+                let active = selection == option
+                Button {
+                    selection = option
+                } label: {
+                    Text(option.rawValue)
+                        .font(.system(size: 12.5, weight: active ? .semibold : .medium))
+                        .foregroundStyle(active ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(active ? Theme.pillActive : .clear, in: Capsule())
+                        .overlay {
+                            if active {
+                                Capsule().strokeBorder(.primary.opacity(0.10), lineWidth: 0.5)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .padding(3)
+        .fixedSize()
+        .background(Theme.wall.opacity(0.75), in: Capsule())
+        .glassEffect(.regular, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
     }
 }

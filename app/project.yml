@@ -1,4 +1,4 @@
-name: GameCanvas
+name: Relienne
 options:
   deploymentTarget:
     macOS: "26.0"
@@ -6,7 +6,7 @@ packages:
   BoardCore:
     path: ../core
 targets:
-  GameCanvas:
+  Relienne:
     type: application
     platform: macOS
     sources: [Sources, Resources]
@@ -22,7 +22,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Relienne
-        PRODUCT_MODULE_NAME: GameCanvas
+        PRODUCT_MODULE_NAME: Relienne
+        # Keep bundle identifier stable so saved UserDefaults and Notification Center registration carry over.
         PRODUCT_BUNDLE_IDENTIFIER: com.omerufuk.gamecanvas
         SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: YES

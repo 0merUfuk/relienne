@@ -31,18 +31,30 @@ extension AppModel {
 
     func canvases(showing item: String) -> [String] { boards.filter { layouts[$0.id]?[item] != nil }.map(\.title) }
 
-    /// Where a card is on the canvas. Notes are shorter than picture cards.
+    /// Where a card sits on the canvas. Notes and text-only decisions stay compact; studio wall respects natural photo ratios.
     func rect(_ item: String, _ state: CardState) -> CGRect {
-        var r = state.frame
-        if library.all[item]?.type == .note { r.size.height = CardState.noteHeight }
-        return r
+        if let h = state.height { return CGRect(x: state.x, y: state.y, width: state.width, height: h) }
+        if let r = library.all[item] {
+            if r.type == .note { return CGRect(x: state.x, y: state.y, width: state.width, height: CardState.noteHeight) }
+            let pics = library.pictures(of: r)
+            if pics.isEmpty { return CGRect(x: state.x, y: state.y, width: state.width, height: CanvasArrange.compactDecisionHeight) }
+            if studioChrome, let first = pics.first, let thumb = workspace?.thumbnailURL(of: first),
+               let ratio = ImageStore.shared.aspectRatio(of: thumb) {
+                return CGRect(x: state.x, y: state.y, width: state.width, height: max(56, (state.width / ratio).rounded()))
+            }
+        }
+        return state.frame
     }
 
-    /// Cards from back to front: the last one put down is drawn last. Anything whose item is gone or put away isn't drawn.
+    /// Cards from back to front: explicit z-order first, then last touched, then id.
     var cardsInOrder: [(record: Record, state: CardState)] {
         let board = boardID ?? ""
         return cards.compactMap { id, state in library.all[id].flatMap { $0.isArchived ? nil : ($0, state) } }
-            .sorted { (touched["\(board)/\($0.0.id)"] ?? "", $0.0.id) < (touched["\(board)/\($1.0.id)"] ?? "", $1.0.id) }
+            .sorted {
+                let (za, zb) = ($0.state.z ?? 0, $1.state.z ?? 0)
+                if za != zb { return za < zb }
+                return (touched["\(board)/\($0.0.id)"] ?? "", $0.0.id) < (touched["\(board)/\($1.0.id)"] ?? "", $1.0.id)
+            }
     }
 
     /// Connections whose two ends are both on the open canvas.
@@ -169,12 +181,17 @@ extension AppModel {
 
     // MARK: cards
 
-    /// Puts something on the open canvas, at the free place nearest `point` (canvas points, top left of the card).
+    /// Puts something on the open canvas, respecting natural image aspect ratios or compact decision height.
     func place(_ item: String, near point: CGPoint, exactly: Bool = false, undo: UndoManager?) {
         guard let board = boardID, cards[item] == nil else { return }
         let width = CardState.defaultWidth
+        let sample = CardState(x: 0, y: 0, width: width)
+        let cardH = rect(item, sample).height
         let spot = exactly ? point : CardState.freeSpot(near: point, width: width, avoiding: cards.map { rect($0.key, $0.value) })
-        change([.card(item, from: nil, to: CardState(x: spot.x.rounded(), y: spot.y.rounded(), width: width))], on: board, name: "Place Card", undo: undo)
+        let topZ = (cards.values.compactMap(\.z).max() ?? 0) + 1
+        let explicitH: Double? = (library.all[item].map { !library.pictures(of: $0).isEmpty } ?? false) ? cardH : nil
+        change([.card(item, from: nil, to: CardState(x: spot.x.rounded(), y: spot.y.rounded(), width: width, height: explicitH, z: topZ))],
+               on: board, name: "Place Card", undo: undo)
         select(item)
     }
 
@@ -194,6 +211,38 @@ extension AppModel {
         guard let board = boardID else { return }
         let edits = items.compactMap { id in cards[id].map { CanvasEdit.card(id, from: $0, to: moved($0, by: delta)) } }
         change(edits, on: board, name: edits.count > 1 ? "Move Cards" : "Move Card", undo: undo)
+    }
+
+    func resizeCard(_ id: String, to newSize: CGSize, undo: UndoManager?) {
+        guard let board = boardID, let from = cards[id] else { return }
+        var to = from
+        to.width = max(CardState.minWidth, min(CardState.maxWidth, newSize.width.rounded()))
+        to.height = max(48, newSize.height.rounded())
+        change([.card(id, from: from, to: to)], on: board, name: "Resize Card", undo: undo)
+    }
+
+    func bringToFront(_ ids: [String], undo: UndoManager?) {
+        guard let board = boardID, !ids.isEmpty else { return }
+        var top = (cards.values.compactMap(\.z).max() ?? 0)
+        let edits = ids.compactMap { id -> CanvasEdit? in
+            guard let from = cards[id] else { return nil }
+            top += 1
+            var to = from; to.z = top
+            return .card(id, from: from, to: to)
+        }
+        change(edits, on: board, name: "Bring to Front", undo: undo)
+    }
+
+    func sendToBack(_ ids: [String], undo: UndoManager?) {
+        guard let board = boardID, !ids.isEmpty else { return }
+        var bottom = (cards.values.compactMap(\.z).min() ?? 0)
+        let edits = ids.reversed().compactMap { id -> CanvasEdit? in
+            guard let from = cards[id] else { return nil }
+            bottom -= 1
+            var to = from; to.z = bottom
+            return .card(id, from: from, to: to)
+        }
+        change(edits, on: board, name: "Send to Back", undo: undo)
     }
 
     /// Takes what's selected off the canvas: cards, a frame (its cards stay) or a connection.
@@ -219,6 +268,273 @@ extension AppModel {
             var to = from; to.x = spot.x.rounded(); to.y = spot.y.rounded()
             return .card(id, from: from, to: to)
         }, on: board, name: "Tidy Selection", undo: undo)
+    }
+
+    func packMasonry(_ ids: [String], columns: Int? = nil, inside frameID: String? = nil, undo: UndoManager?) {
+        guard let board = boardID, ids.count > 1 else { return }
+        let list = ids.compactMap { id in cards[id].map { (id: id, frame: rect(id, $0)) } }
+        let frameOrigin = frameID.flatMap { frames[$0] }.map { CGPoint(x: $0.x + FrameState.padding, y: $0.y + FrameState.titleBand + FrameState.padding) }
+        let packed = CanvasArrange.packMasonry(list, columns: columns, origin: frameOrigin)
+        var edits: [CanvasEdit] = ids.compactMap { id in
+            guard let from = cards[id], let target = packed[id] else { return nil }
+            var to = from
+            to.x = target.minX; to.y = target.minY; to.width = target.width; to.height = target.height
+            return .card(id, from: from, to: to)
+        }
+        if let frameID, let oldFrame = frames[frameID], !packed.isEmpty,
+           let updated = FrameState.around(Array(packed.values), title: oldFrame.title) {
+            edits.append(.frame(frameID, from: oldFrame, to: updated))
+        }
+        change(edits, on: board, name: "Pack in Columns", undo: undo)
+    }
+
+    func packShelves(_ ids: [String], inside frameID: String? = nil, undo: UndoManager?) {
+        guard let board = boardID, ids.count > 1 else { return }
+        let list = ids.compactMap { id in cards[id].map { (id: id, frame: rect(id, $0)) } }
+        let frameOrigin = frameID.flatMap { frames[$0] }.map { CGPoint(x: $0.x + FrameState.padding, y: $0.y + FrameState.titleBand + FrameState.padding) }
+        let spots = CanvasArrange.packShelves(list, origin: frameOrigin)
+        var edits: [CanvasEdit] = ids.compactMap { id in
+            guard let from = cards[id], let pt = spots[id] else { return nil }
+            var to = from; to.x = pt.x; to.y = pt.y
+            return .card(id, from: from, to: to)
+        }
+        if let frameID, let oldFrame = frames[frameID] {
+            let rects = ids.compactMap { id -> CGRect? in
+                guard let s = cards[id], let pt = spots[id] else { return nil }
+                return CGRect(origin: pt, size: rect(id, s).size)
+            }
+            if let updated = FrameState.around(rects, title: oldFrame.title) {
+                edits.append(.frame(frameID, from: oldFrame, to: updated))
+            }
+        }
+        change(edits, on: board, name: "Pack Tightly", undo: undo)
+    }
+
+    func alignSelected(_ mode: CanvasAlign, undo: UndoManager?) {
+        guard let board = boardID, selectedCards.count > 1 else { return }
+        let list = selectedCards.compactMap { id in cards[id].map { (id: id, frame: rect(id, $0)) } }
+        let spots = CanvasArrange.align(list, mode: mode)
+        change(selectedCards.compactMap { id in
+            guard let from = cards[id], let pt = spots[id] else { return nil }
+            var to = from; to.x = pt.x; to.y = pt.y
+            return .card(id, from: from, to: to)
+        }, on: board, name: mode.rawValue, undo: undo)
+    }
+
+    /// Populates a studio wall of floating topic clusters (`Hero Bento` layout + auto-extracted 5-color palettes
+    /// + compact tinted sticky notes for locked direction rules), inspired by Milanote moodboards and Dribbble bento boards.
+    func populateVisualWall(undo: UndoManager?) {
+        guard let board = boardID else { return }
+        var edits: [CanvasEdit] = []
+        let startY = contentBounds.map { $0.maxY + 90 } ?? 0.0
+        let colCount = 3, colGap = 84.0, rowGap = 64.0
+        var colXOffsets = [0.0, 810.0, 1620.0]
+        var colY = [Double](repeating: startY, count: colCount)
+        var zOrder = (cards.values.compactMap(\.z).max() ?? 0) + 1
+
+        for topic in library.topics() {
+            let decided = library.decided(topic: topic.name)
+            let decidedPics = decided.flatMap { r -> [Record] in
+                let pics = library.pictures(of: r)
+                return pics.isEmpty ? [] : pics
+            }
+            var seenIDs = Set<String>()
+            var topicVisuals: [Record] = []
+            for p in decidedPics where cards[p.id] == nil && seenIDs.insert(p.id).inserted { topicVisuals.append(p) }
+            if topicVisuals.count < 7 {
+                for g in library.grouped(library.pictureRecords.filter { ($0.topic ?? "Other") == topic.name && !Search.isTexture($0) })
+                where cards[g.main.id] == nil && seenIDs.insert(g.main.id).inserted {
+                    topicVisuals.append(g.main)
+                    if topicVisuals.count >= 7 { break }
+                }
+            }
+            guard !topicVisuals.isEmpty else { continue }
+
+            // Shortest column keeps the overall Studio Wall wide, balanced, and free of empty vertical holes.
+            let targetCol = colY.indices.min { colY[$0] < colY[$1] } ?? 0
+            let colX = colXOffsets[targetCol]
+            let rowY = colY[targetCol]
+
+            // Put settled/locked art first so it becomes the large Hero focal piece.
+            let ordered = topicVisuals.prefix(7).sorted { a, b in
+                func rank(_ r: Record) -> Int { r.status == .locked ? 0 : r.status == .chosen ? 1 : 2 }
+                return rank(a) != rank(b) ? rank(a) < rank(b) : a.id < b.id
+            }
+
+            let rawList: [(id: String, frame: CGRect, isHero: Bool)] = ordered.enumerated().map { idx, p in
+                let ratio = workspace?.thumbnailURL(of: p).flatMap { ImageStore.shared.aspectRatio(of: $0) } ?? (16.0 / 9.0)
+                return (p.id, CGRect(x: 0, y: 0, width: 220, height: max(60, (220.0 / ratio).rounded())), idx == 0)
+            }
+            let origin = CGPoint(x: colX + FrameState.padding, y: rowY + FrameState.clusterHeader + FrameState.padding)
+            let packed = CanvasArrange.packHeroBento(rawList, gap: CanvasArrange.bentoGap, origin: origin, heroWidth: 440)
+            var clusterRects = Array(packed.values)
+
+            // Extract 5 dominant colors from the cluster's Hero / top art.
+            let paletteHexes: [String] = ordered.first
+                .flatMap { workspace?.thumbnailURL(of: $0) }
+                .map { ImageStore.shared.palette(of: $0, count: 5) } ?? []
+
+            // Tuck up to 2 compact tinted sticky decisions neatly beside/below the art cluster if text-only locked decisions exist.
+            let textLocked = decided.filter { library.pictures(of: $0).isEmpty && $0.status == .locked && cards[$0.id] == nil }
+            let bentoBounds = clusterRects.dropFirst().reduce(clusterRects[0]) { $0.union($1) }
+            var stickyY = bentoBounds.maxY + 14
+            var stickyX = bentoBounds.minX
+            for (nIdx, d) in textLocked.prefix(2).enumerated() {
+                let sw = min(290.0, (bentoBounds.width - 10) / 2.0)
+                let sh = CanvasArrange.compactDecisionHeight
+                let sr = CGRect(x: stickyX.rounded(), y: stickyY.rounded(), width: sw.rounded(), height: sh)
+                edits.append(.card(d.id, from: nil, to: CardState(x: sr.minX, y: sr.minY, width: sr.width, height: sr.height, z: zOrder, tint: NoteTint.amber.rawValue)))
+                clusterRects.append(sr)
+                zOrder += 1
+                stickyX += sw + 10
+                if nIdx == 1 { stickyY += sh + 10 }
+            }
+
+            guard let frame = FrameState.around(clusterRects, title: topic.name, style: "cluster", palette: paletteHexes) else { continue }
+            edits.append(.frame(Self.newID("frame"), from: nil, to: frame))
+            for item in rawList {
+                if let r = packed[item.id] {
+                    edits.append(.card(item.id, from: nil, to: CardState(x: r.minX, y: r.minY, width: r.width, height: r.height, z: zOrder)))
+                    zOrder += 1
+                }
+            }
+
+            colY[targetCol] = frame.y + frame.height + rowGap
+            if targetCol + 1 < colCount {
+                colXOffsets[targetCol + 1] = max(colXOffsets[targetCol + 1], frame.x + frame.width + colGap)
+            }
+        }
+        guard !edits.isEmpty else { return }
+        change(edits, on: board, name: "Populate Art Direction Wall", undo: undo)
+        zoomToFit()
+    }
+
+    /// PureRef-inspired edge-to-edge seamless visual wall (2px seams, zero outer boxes).
+    func populatePureRefMosaic(undo: UndoManager?) {
+        guard let board = boardID else { return }
+        var seen = Set<String>()
+        var picks: [Record] = []
+        for r in library.decided() {
+            for p in library.pictures(of: r) where cards[p.id] == nil && seen.insert(p.id).inserted { picks.append(p) }
+        }
+        if picks.count < 24 {
+            for g in library.grouped(library.pictureRecords.filter { !Search.isTexture($0) }) where cards[g.main.id] == nil && seen.insert(g.main.id).inserted {
+                picks.append(g.main)
+                if picks.count >= 36 { break }
+            }
+        }
+        let subset = Array(picks.prefix(36))
+        guard !subset.isEmpty else { return }
+        let startY = contentBounds.map { $0.maxY + 80 } ?? 0.0
+        let rawList: [(id: String, frame: CGRect)] = subset.map { p in
+            let ratio = workspace?.thumbnailURL(of: p).flatMap { ImageStore.shared.aspectRatio(of: $0) } ?? (16.0 / 9.0)
+            return (p.id, CGRect(x: 0, y: 0, width: 240, height: max(64, (240.0 / ratio).rounded())))
+        }
+        let packed = CanvasArrange.packSeamlessMosaic(rawList, targetWidth: 1960, gap: 2, origin: CGPoint(x: 0, y: startY), idealRowHeight: 235)
+        var zOrder = (cards.values.compactMap(\.z).max() ?? 0) + 1
+        let edits: [CanvasEdit] = subset.compactMap { p in
+            guard let r = packed[p.id] else { return nil }
+            defer { zOrder += 1 }
+            return .card(p.id, from: nil, to: CardState(x: r.minX, y: r.minY, width: r.width, height: r.height, z: zOrder))
+        }
+        guard !edits.isEmpty else { return }
+        change(edits, on: board, name: "Populate PureRef Wall", undo: undo)
+        zoomToFit()
+    }
+
+    func packHeroBento(_ ids: [String], inside frameID: String? = nil, undo: UndoManager?) {
+        guard let board = boardID, ids.count > 1 else { return }
+        let lib = library
+        let widths = Dictionary(uniqueKeysWithValues: ids.compactMap { id in cards[id].map { (id, rect(id, $0).width) } })
+        func rank(_ id: String) -> Int {
+            let s = lib.all[id]?.status
+            return s == .locked ? 0 : s == .chosen ? 1 : 2
+        }
+        let ordered = ids.sorted { a, b in
+            let (ra, rb) = (rank(a), rank(b))
+            if ra != rb { return ra < rb }
+            let (wa, wb) = (widths[a] ?? 0, widths[b] ?? 0)
+            return wa != wb ? wa > wb : a < b
+        }
+        let list = ordered.enumerated().compactMap { idx, id in cards[id].map { (id: id, frame: rect(id, $0), isHero: idx == 0) } }
+        let topPad = frameID.flatMap { frames[$0] }.map { $0.isCluster ? FrameState.clusterHeader : FrameState.titleBand } ?? FrameState.titleBand
+        let origin = frameID.flatMap { frames[$0] }.map { CGPoint(x: $0.x + FrameState.padding, y: $0.y + topPad + FrameState.padding) }
+            ?? CGPoint(x: list.map(\.frame.minX).min()!, y: list.map(\.frame.minY).min()!)
+        let packed = CanvasArrange.packHeroBento(list, gap: CanvasArrange.bentoGap, origin: origin)
+        applyPackedRects(packed, inside: frameID, on: board, name: "Pack Hero Bento", undo: undo)
+    }
+
+    func packSeamless(_ ids: [String], inside frameID: String? = nil, undo: UndoManager?) {
+        guard let board = boardID, ids.count > 1 else { return }
+        let list = ids.compactMap { id in cards[id].map { (id: id, frame: rect(id, $0)) } }
+        let topPad = frameID.flatMap { frames[$0] }.map { $0.isCluster ? FrameState.clusterHeader : FrameState.titleBand } ?? FrameState.titleBand
+        let origin = frameID.flatMap { frames[$0] }.map { CGPoint(x: $0.x + FrameState.padding, y: $0.y + topPad + FrameState.padding) }
+            ?? CGPoint(x: list.map(\.frame.minX).min()!, y: list.map(\.frame.minY).min()!)
+        let span = max(720, min(1240, Double(list.count) * 160))
+        let packed = CanvasArrange.packSeamlessMosaic(list, targetWidth: span, gap: 2, origin: origin)
+        applyPackedRects(packed, inside: frameID, on: board, name: "Pack Seamless Mosaic", undo: undo)
+    }
+
+    private func applyPackedRects(_ packed: [String: CGRect], inside frameID: String?, on board: String, name: String, undo: UndoManager?) {
+        var edits: [CanvasEdit] = packed.keys.sorted().compactMap { id in
+            guard let from = cards[id], let target = packed[id] else { return nil }
+            var to = from
+            to.x = target.minX; to.y = target.minY; to.width = target.width; to.height = target.height
+            return .card(id, from: from, to: to)
+        }
+        if let frameID, let oldFrame = frames[frameID], !packed.isEmpty,
+           let updated = FrameState.around(Array(packed.values), title: oldFrame.title, style: oldFrame.style, palette: oldFrame.palette) {
+            edits.append(.frame(frameID, from: oldFrame, to: updated))
+        }
+        change(edits, on: board, name: name, undo: undo)
+    }
+
+    func setFrameStyle(_ id: String, style: String?, undo: UndoManager?) {
+        guard let board = boardID, let from = frames[id] else { return }
+        var to = from
+        to.style = style
+        change([.frame(id, from: from, to: to)], on: board, name: style == "cluster" ? "Make Floating Cluster" : "Show Frame Box", undo: undo)
+    }
+
+    func extractPalette(forFrame id: String, undo: UndoManager?) {
+        guard let board = boardID, let from = frames[id] else { return }
+        let held = cards(in: from)
+        let firstThumb = held.compactMap { cid -> URL? in
+            guard let r = library.all[cid], let pic = library.pictures(of: r).first else { return nil }
+            return workspace?.thumbnailURL(of: pic)
+        }.first
+        guard let firstThumb else { return }
+        let hexes = ImageStore.shared.palette(of: firstThumb, count: 5)
+        guard !hexes.isEmpty else { return }
+        var to = from
+        to.palette = hexes
+        to.style = "cluster"
+        change([.frame(id, from: from, to: to)], on: board, name: "Extract Palette", undo: undo)
+    }
+
+    func setCardTint(_ ids: [String], tint: NoteTint?, undo: UndoManager?) {
+        guard let board = boardID, !ids.isEmpty else { return }
+        let edits = ids.compactMap { id -> CanvasEdit? in
+            guard let from = cards[id] else { return nil }
+            var to = from
+            to.tint = tint == .warm ? nil : tint?.rawValue
+            return .card(id, from: from, to: to)
+        }
+        change(edits, on: board, name: "Change Note Color", undo: undo)
+    }
+
+    func toggleCanvasFocus() { setCanvasFocus(!canvasFocus) }
+
+    func setCanvasFocus(_ on: Bool) {
+        guard canvasFocus != on else { return }
+        if on {
+            inspectorBeforeFocus = showInspector
+            canvasFocus = true
+            showInspector = false
+        } else {
+            canvasFocus = false
+            showInspector = inspectorBeforeFocus
+        }
     }
 
     /// What could still be put on this canvas, following the sidebar topic and Show Candidates like Library does.

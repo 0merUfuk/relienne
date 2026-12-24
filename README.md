@@ -1,6 +1,6 @@
-# Game Canvas (working name)
+# Relienne
 
-A native macOS app that shows a game's decisions, iterations and live session activity on a second monitor. People and agents both read and write it. Its board files are the source of truth; there's no database. **The name and app icon come after the app is finished.**
+A native macOS app that shows a game's decisions, iterations and live session activity on a second monitor. People and agents both read and write it. Its board files are the source of truth; there's no database.
 
 ## Status
 
@@ -28,15 +28,15 @@ A native macOS app that shows a game's decisions, iterations and live session ac
 ## Run the app
 
 ```bash
-cd app && xcodegen generate && resource-guard run -- xcodebuild -project GameCanvas.xcodeproj -scheme GameCanvas -configuration Debug -derivedDataPath ../build/DerivedData build
+cd app && xcodegen generate && resource-guard run -- xcodebuild -project Relienne.xcodeproj -scheme Relienne -configuration Debug -derivedDataPath ../build/DerivedData build
 ```
 ```bash
-open "build/DerivedData/Build/Products/Debug/Game Canvas.app"
+open "build/DerivedData/Build/Products/Debug/Relienne.app"
 ```
 
-The copy you use is `build/DerivedData/…/Game Canvas.app`. Don't rebuild into that folder while the app is open: build into `build/DerivedData-uitest` to test, then quit the app and copy the new one over it (it was switched this way on 2026-12-02). Since 2026-12-07 that copy is a **Release** build with the Graph (G1–G7), built into `build/DerivedData-release` and copied over: the Debug command above would replace it with a much slower graph. The app and board from before that install are in `build/backups/2026-12-07-before-graph/`; the app, board and command from before the search and Purpose install are in `build/backups/2026-12-07-before-search/`.
+The installed app lives at `/Applications/Relienne.app` (and `build/DerivedData/Build/Products/Debug/Relienne.app`). Don't rebuild into `build/DerivedData` while the app is open: build into `build/DerivedData-uitest` to test, then quit the app and copy the new one over it (it was switched this way on 2026-12-02). Since 2026-12-07 that copy is a **Release** build with the Graph (G1–G7), built into `build/DerivedData-release` and copied over: the Debug command above would replace it with a much slower graph. The app and board from before that install are in `build/backups/2026-12-07-before-graph/`; the app, board and command from before the search and Purpose install are in `build/backups/2026-12-07-before-search/`.
 
-First run: pick a game, check what the importer found, press Import. The board is created in `~/Documents/Game Canvas/`. Game folders are only read.
+First run: pick a game, check what the importer found, press Import. New boards are created in `~/Documents/Relienne/` (existing boards in `~/Documents/Game Canvas/` are still found automatically). Game folders are only read.
 
 **After that, new work arrives by itself.** While the app is open it watches the game folders (and looks again every two minutes). It only adds: pictures arrive as candidates, nothing you changed is overwritten, and something you archived stays away. A decision found in the game files is never recorded on its own; it waits in Needs You, and what you leave unticked isn't asked again.
 

@@ -3,7 +3,7 @@
 **Decision:** an open, versioned **file format** is the source of truth. One **shared core** (Swift package) is the only code that writes it. Agents use it through a **`canvas` command line tool**. An MCP server is a later, thin adapter over the same core, added only if the command proves awkward.
 
 ## Where it lives
-One folder per game that macOS shows as a single file, e.g. `~/Documents/Game Canvas/Skyscraper Cleaners.gamecanvas`, **outside every git worktree**. All sessions write the same live copy. (Today iterations 82–101 exist only on two session branches, so data kept inside the repo would split the same way.)
+One folder per game that macOS shows as a single file, e.g. `~/Documents/Relienne/Skyscraper Cleaners.gamecanvas` (or `~/Documents/Game Canvas/Skyscraper Cleaners.gamecanvas` for existing boards), **outside every git worktree**. All sessions write the same live copy. (Today iterations 82–101 exist only on two session branches, so data kept inside the repo would split the same way.)
 
 ```
 manifest.json              format version, game name, folders where art may be found

@@ -49,7 +49,7 @@ enum Help {
       canvas apply <changes.json> [--dry-run]            a JSON list of commands; stops at the first problem
 
     WHICH BOARD
-      The only board in ~/Documents/Game Canvas is used. With several, add --game "<name>".
+      The only board in ~/Documents/Relienne (or ~/Documents/Game Canvas) is used. With several, add --game "<name>".
       CANVAS_GAME or CANVAS_FILE (a board's path), or --file, work too.
 
     OUTPUT

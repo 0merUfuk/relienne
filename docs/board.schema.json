@@ -401,5 +401,5 @@
     }
   },
   "$schema" : "https://json-schema.org/draft/2020-12/schema",
-  "title" : "Game Canvas board format 1"
+  "title" : "Relienne board format 1"
 }

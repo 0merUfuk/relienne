@@ -58,11 +58,16 @@ public enum Schema {
             .init("x", .number, required: true, "canvas points"),
             .init("y", .number, required: true, "canvas points"),
             .init("width", .number, required: true, "card width"),
+            .init("height", .number, "optional card height"),
+            .init("z", .number, "optional front-to-back stacking order"),
+            .init("tint", .string, "optional sticky note tint"),
         ]
         case .frame: common + [
             .init("title", .string, required: true, "frame name"),
             .init("x", .number, required: true, ""), .init("y", .number, required: true, ""),
             .init("width", .number, required: true, ""), .init("height", .number, required: true, ""),
+            .init("style", .string, "optional style: box or cluster"),
+            .init("palette", .stringList, "optional hex swatches"),
         ]
         }
     }

@@ -4,6 +4,7 @@ import SwiftUI
 /// The whole board as a web: a dot for every picture, round, decision and topic, and a line wherever two of them touch.
 struct GraphScreen: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     @FocusState private var focused: Bool
     @State private var panStart: CanvasView?
     @State private var pinchStart: CanvasView?
@@ -19,7 +20,13 @@ struct GraphScreen: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
-                Canvas { context, size in draw(context, size) }
+                constellationBackdrop(size: proxy.size)
+                    .opacity(model.webLook == nil ? 1 : 0)
+                    .allowsHitTesting(false)
+                TimelineView(.animation(minimumInterval: 0.08, paused: model.webLook != nil || model.graphNeedIDs.isEmpty)) { timeline in
+                    let pulse = 0.5 + 0.5 * sin(timeline.date.timeIntervalSinceReferenceDate * 2.4)
+                    Canvas { context, size in draw(context, size, pulse: pulse) }
+                }
                     .frame(width: proxy.size.width, height: proxy.size.height)
                     .opacity(model.webLook == nil ? 1 : 0)
                     .animation(.smooth(duration: 0.35), value: model.webLook == nil)
@@ -104,23 +111,24 @@ struct GraphScreen: View {
                     .position(x: proxy.size.width / 2, y: proxy.size.height - 86)
                 }
                 if let id = model.graphHover, id != model.selection || model.webLook == nil, rubber == nil, let node = model.graph.node(id), let p = model.graphScreen(id) {
-                    Tooltip(node: node, size: model.graphRoundSize[id] ?? 0)
+                    Tooltip(node: node, size: model.graphRoundSize[id] ?? 0, clusterCount: model.constellation.topicCounts[id] ?? 0, isNeed: model.graphNeedIDs.contains(id))
                         .position(tooltipPosition(p, in: proxy.size))
                         .allowsHitTesting(false)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
                 VStack(alignment: .trailing, spacing: 6) {
-                    LookPicker()
-                    if let hint = model.lookHint {
+                    LookPicker(compact: proxy.size.width < 680)
+                    if let hint = model.lookHint, proxy.size.width >= 600 {
                         Text(hint).font(Theme.fact).foregroundStyle(.secondary)
-                            .padding(.horizontal, 12).frame(height: 28).glassEffect(.regular, in: Capsule())
+                            .padding(.horizontal, 12).frame(height: 28).background(Theme.wall.opacity(0.84), in: Capsule()).glassEffect(.regular, in: Capsule())
                     }
                 }
                 .padding(14)
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topTrailing)
                 HStack(alignment: .bottom) {
-                    if proxy.size.width > 560 { Legend() }
+                    if proxy.size.width >= 620 { Legend() }
                     Spacer(minLength: 12)
-                    ZoomControl()
+                    ZoomControl(compact: proxy.size.width < 620, canShowMinimap: false)
                 }
                 .padding(14)
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
@@ -162,89 +170,220 @@ struct GraphScreen: View {
     }
 
     private func tooltipPosition(_ screen: CGPoint, in size: CGSize) -> CGPoint {
-        CGPoint(x: min(max(screen.x + 20, 120), size.width - 120), y: min(max(screen.y - 30, 30), size.height - 70))
+        let cardW = 248.0, cardH = 176.0
+        let preferRight = screen.x + 26 + cardW < size.width - 16
+        let x = preferRight ? screen.x + 26 + cardW / 2 : screen.x - 26 - cardW / 2
+        let y = min(max(screen.y - 12, cardH / 2 + 16), size.height - cardH / 2 - 58)
+        return CGPoint(x: min(max(x, cardW / 2 + 14), size.width - cardW / 2 - 14), y: y)
+    }
+
+    private func constellationBackdrop(size: CGSize) -> some View {
+        let dark = colorScheme == .dark
+        let centerColor = dark ? Color(red: 0.11, green: 0.115, blue: 0.13) : Color(red: 0.985, green: 0.98, blue: 0.965)
+        let edgeColor = dark ? Color(red: 0.055, green: 0.057, blue: 0.068) : Color(red: 0.935, green: 0.93, blue: 0.91)
+        return RadialGradient(
+            colors: [centerColor, edgeColor],
+            center: .center,
+            startRadius: 20,
+            endRadius: max(size.width, size.height) * 0.72
+        )
+        .frame(width: size.width, height: size.height)
     }
 
     // MARK: drawing
 
-    private func draw(_ context: GraphicsContext, _ size: CGSize) {
+    private func draw(_ context: GraphicsContext, _ size: CGSize, pulse: Double) {
         let view = model.canvasView
-        let focus = model.graphFocus, matches = model.graphMatches
-        let selected = model.selection, hovering = model.graphHover != nil
+        let layout = model.constellation
+        let dark = colorScheme == .dark
+        let focus = model.graphFocus
+        let activeCluster = model.graphHoverCluster
+        let matches = model.graphMatches
+        let needIDs = model.graphNeedIDs
+        let selected = model.selection
+        let hovering = model.graphHover != nil
+        let hubScreen = view.screen(CGPoint.zero)
+
         func alpha(_ id: String, _ kind: BoardGraph.NodeKind) -> Double {
             var a = 1.0
-            if let focus, !focus.contains(id) { a = hovering ? 0.14 : 0.45 }
+            if let focus, !focus.contains(id) { a = hovering ? 0.16 : 0.34 }
             if let matches, !matches.contains(id), kind != .round { a = min(a, 0.1) }
             return a
         }
         func point(_ id: String) -> CGPoint? { model.graphPoint(id).map(view.screen) }
-        let visible = CGRect(origin: .zero, size: size).insetBy(dx: -40, dy: -40)
+        let visible = CGRect(origin: .zero, size: size).insetBy(dx: -80, dy: -80)
 
-        // Lines first.
-        for e in model.graph.edges {
+        // 1. Calm 1px concentric elliptical orbit rings centered on the game hub.
+        let ringColor = dark ? Color.white.opacity(hovering ? 0.055 : 0.08) : Color.black.opacity(hovering ? 0.045 : 0.075)
+        for radius in layout.orbits {
+            let rx = radius * view.zoom
+            let ry = radius * ConstellationLayout.orbitYScale * view.zoom
+            guard rx > 12, ry > 12 else { continue }
+            let rect = CGRect(x: hubScreen.x - rx, y: hubScreen.y - ry, width: rx * 2, height: ry * 2)
+            context.stroke(Path(ellipseIn: rect), with: .color(ringColor), lineWidth: 1)
+        }
+
+        // 2. Central game hub ring (quiet glass/metallic focal anchor at (0,0)).
+        let hubR: CGFloat = max(16.0, min(38.0, 26.0 * view.zoom))
+        if visible.contains(hubScreen) {
+            let outerR: CGFloat = hubR + 10
+            let outer = CGRect(x: hubScreen.x - outerR, y: hubScreen.y - outerR, width: outerR * 2, height: outerR * 2)
+            let hubInk = dark ? Color.white : Color.black
+            context.stroke(Path(ellipseIn: outer), with: .color(hubInk.opacity(dark ? 0.08 : 0.07)), lineWidth: 1)
+            let ring = CGRect(x: hubScreen.x - hubR, y: hubScreen.y - hubR, width: hubR * 2, height: hubR * 2)
+            context.fill(Path(ellipseIn: ring), with: .color(hubInk.opacity(dark ? 0.06 : 0.03)))
+            context.stroke(Path(ellipseIn: ring), with: .color(hubInk.opacity(dark ? 0.34 : 0.28)), lineWidth: 1.8)
+            let innerR: CGFloat = hubR * 0.62
+            let inner = CGRect(x: hubScreen.x - innerR, y: hubScreen.y - innerR, width: innerR * 2, height: innerR * 2)
+            context.stroke(Path(ellipseIn: inner), with: .color(hubInk.opacity(dark ? 0.18 : 0.16)), lineWidth: 1)
+            let mark = String(model.game.prefix(1)).uppercased()
+            if !mark.isEmpty {
+                context.draw(
+                    Text(mark).font(.system(size: max(10, hubR * 0.56), weight: .semibold, design: .rounded))
+                        .foregroundColor(hubInk.opacity(dark ? 0.85 : 0.72)),
+                    at: hubScreen, anchor: .center
+                )
+            }
+        }
+
+        // 3. Radial starburst spokes inside every topic cluster.
+        for spoke in layout.spokes {
+            guard let a = point(spoke.from), let b = point(spoke.to), visible.contains(a) || visible.contains(b) else { continue }
+            var path = Path(); path.move(to: a); path.addLine(to: b)
+            let isLit = activeCluster == spoke.clusterID
+            if isLit {
+                context.stroke(path, with: .color(Theme.accent.opacity(spoke.primary ? 0.72 : 0.42)), lineWidth: spoke.primary ? 1.25 : 0.85)
+            } else {
+                let quietAlpha = hovering ? 0.03 : (spoke.primary ? (dark ? 0.13 : 0.11) : (dark ? 0.07 : 0.06))
+                let color = dark ? Color.white.opacity(quietAlpha) : Color.black.opacity(quietAlpha)
+                context.stroke(path, with: .color(color), lineWidth: spoke.primary ? 0.85 : 0.6)
+            }
+        }
+
+        // 4. Explicit cross-links (replaces / user-drawn lines).
+        for e in model.graph.edges where e.kind == .replaces || e.kind == .drawn {
             guard let a = point(e.from), let b = point(e.to), visible.contains(a) || visible.contains(b) else { continue }
             let lit = focus.map { $0.contains(e.from) && $0.contains(e.to) } ?? true
             var path = Path(); path.move(to: a); path.addLine(to: b)
-            let faded = lit ? 1.0 : (hovering ? 0.12 : 0.4)
-            switch e.kind {
-            case .decided: context.stroke(path, with: .color(Theme.accent.opacity(0.9 * faded)), lineWidth: 1.4)
-            case .topic: context.stroke(path, with: .color(Theme.accent.opacity(0.28 * faded)), lineWidth: 0.8)
-            case .nextRound: context.stroke(path, with: .color(.primary.opacity(0.13 * faded)), lineWidth: 0.7)
-            case .madeIn: context.stroke(path, with: .color(.secondary.opacity(0.22 * faded)), lineWidth: 0.5)
-            case .replaces, .drawn:
-                context.stroke(path, with: .color(Theme.accent.opacity(faded)), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                drawJoin(context, from: a, to: b, label: e.label, faded: faded)
-            }
+            let faded = lit ? 1.0 : (hovering ? 0.12 : 0.45)
+            context.stroke(path, with: .color(Theme.accent.opacity(0.9 * faded)), style: StrokeStyle(lineWidth: 1.8, dash: [6, 4]))
+            drawJoin(context, from: a, to: b, label: e.label, faded: faded)
         }
-        // Dots: small ones first, so the big ones lie on top.
+
+        // 5. Satellite & hub nodes (small quiet dots first, bright ringed hubs on top).
         for n in model.graph.nodes.sorted(by: { $0.kind > $1.kind }) {
             guard let p = point(n.id), visible.contains(p) else { continue }
             let r = GraphStyle.radius(n, zoom: view.zoom, size: model.graphRoundSize[n.id] ?? 0)
-            let a = alpha(n.id, n.kind), isSelected = n.id == selected
+            let a = alpha(n.id, n.kind)
+            let isSelected = n.id == selected
+            let isHovered = n.id == model.graphHover
+            let inActiveCluster = activeCluster != nil && layout.clusterOf[n.id] == activeCluster
+            let isNeed = needIDs.contains(n.id)
             let rect = CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)
+
+            if isNeed {
+                let haloR = r + 4 + pulse * 6
+                let haloRect = CGRect(x: p.x - haloR, y: p.y - haloR, width: haloR * 2, height: haloR * 2)
+                context.stroke(Path(ellipseIn: haloRect), with: .color(Color.orange.opacity((0.28 + pulse * 0.42) * a)), lineWidth: 1.4)
+            }
+
             switch n.kind {
             case .picture:
-                let color: Color = n.status == .candidate || n.status == nil ? .secondary : (n.status == .superseded ? .secondary.opacity(0.5) : Theme.accent)
-                context.fill(Path(ellipseIn: rect), with: .color(color.opacity(a * (n.status == .candidate ? 0.8 : 1))))
-                if n.status == .locked { context.stroke(Path(ellipseIn: rect), with: .color(.primary.opacity(a)), lineWidth: 0.9) }
+                if inActiveCluster {
+                    let color = n.status == .superseded ? Color.secondary.opacity(0.45) : Theme.accent
+                    context.fill(Path(ellipseIn: rect), with: .color(color.opacity(a * (n.status == .candidate ? 0.78 : 1))))
+                } else {
+                    let baseColor: Color = dark ? Color.white : Color(red: 0.16, green: 0.17, blue: 0.2)
+                    let op: Double = switch n.status {
+                    case .locked: 0.92
+                    case .chosen: 0.76
+                    case .superseded: 0.22
+                    default: dark ? 0.34 : 0.28
+                    }
+                    context.fill(Path(ellipseIn: rect), with: .color(baseColor.opacity(op * a)))
+                }
+                if n.status == .locked {
+                    let ring = rect.insetBy(dx: -1.8, dy: -1.8)
+                    context.stroke(Path(ellipseIn: ring), with: .color((inActiveCluster ? Theme.accent : (dark ? Color.white : Color.black)).opacity(0.85 * a)), lineWidth: 1.1)
+                }
             case .round:
+                let stroke = inActiveCluster ? Theme.accent : (dark ? Color.white : Color.black)
                 context.fill(Path(ellipseIn: rect), with: .color(Theme.wall.opacity(a)))
-                context.stroke(Path(ellipseIn: rect), with: .color(.primary.opacity(0.7 * a)), lineWidth: 1.1)
+                context.stroke(Path(ellipseIn: rect), with: .color(stroke.opacity((inActiveCluster ? 0.85 : 0.45) * a)), lineWidth: 1.1)
             case .decision:
-                context.fill(Path(ellipseIn: rect), with: .color(Theme.accent.opacity(a)))
-                context.stroke(Path(ellipseIn: rect), with: .color((n.status == .locked ? Color.primary : Theme.wall).opacity(a)), lineWidth: n.status == .locked ? 1.6 : 1)
+                let fill = inActiveCluster || n.status == .locked ? Theme.accent : (dark ? Color.white.opacity(0.78) : Color(red: 0.18, green: 0.19, blue: 0.22).opacity(0.8))
+                context.fill(Path(ellipseIn: rect), with: .color(fill.opacity(a)))
+                if n.status == .locked {
+                    let ring = rect.insetBy(dx: -2.4, dy: -2.4)
+                    context.stroke(Path(ellipseIn: ring), with: .color((inActiveCluster ? Theme.accent : (dark ? Color.white : Color.black)).opacity(0.92 * a)), lineWidth: 1.4)
+                }
             case .topic:
-                context.fill(Path(roundedRect: rect, cornerRadius: r * 0.35), with: .color(Theme.accent.opacity(0.25 * a)))
-                context.stroke(Path(roundedRect: rect, cornerRadius: r * 0.35), with: .color(Theme.accent.opacity(a)), lineWidth: 1.4)
+                let corner = max(5, r * 0.36)
+                let shape = Path(roundedRect: rect, cornerRadius: corner)
+                if inActiveCluster {
+                    let glow = rect.insetBy(dx: -5, dy: -5)
+                    context.stroke(Path(roundedRect: glow, cornerRadius: corner + 3), with: .color(Theme.accent.opacity(0.45 * a)), lineWidth: 2)
+                }
+                let bg = dark ? Color(red: 0.13, green: 0.135, blue: 0.155) : Color.white
+                context.fill(shape, with: .color(bg.opacity(0.95 * a)))
+                context.stroke(shape, with: .color((inActiveCluster ? Theme.accent : (dark ? Color.white.opacity(0.28) : Color.black.opacity(0.22))).opacity(a)), lineWidth: inActiveCluster ? 1.8 : 1.1)
+                let symbol = topicSymbol(for: n.title)
+                let icon = context.resolve(Text(Image(systemName: symbol)).font(.system(size: max(9, r * 0.72), weight: .semibold)).foregroundColor(inActiveCluster ? Theme.accentText : (dark ? .white.opacity(0.88) : .black.opacity(0.78))))
+                context.draw(icon, at: p, anchor: .center)
             case .note:
                 context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(.yellow.opacity(a)))
             }
-            if isSelected { context.stroke(Path(ellipseIn: rect.insetBy(dx: -4, dy: -4)), with: .color(.primary), lineWidth: 2) }
+            if isSelected || isHovered {
+                let ring = rect.insetBy(dx: -4, dy: -4)
+                context.stroke(Path(ellipseIn: ring), with: .color((isHovered ? Theme.accent : Color.primary).opacity(0.95)), lineWidth: isSelected ? 2 : 1.5)
+            }
         }
-        // Words.
+
+        // 6. Zero label soup at rest: show labels only for hovered/active cluster hubs, selected node, or very deep zoom.
         for n in model.graph.nodes {
             guard let p = point(n.id), visible.contains(p) else { continue }
             let a = alpha(n.id, n.kind)
             let r = GraphStyle.radius(n, zoom: view.zoom, size: model.graphRoundSize[n.id] ?? 0)
-            var label: String?, anchor = UnitPoint.leading, at = CGPoint(x: p.x + r + 4, y: p.y), bold = false
             let isSelected = n.id == selected
+            let isHovered = n.id == model.graphHover
+            let isActiveTopic = n.kind == .topic && activeCluster == n.id
+            var label: String?, anchor = UnitPoint.leading, at = CGPoint(x: p.x + r + 5, y: p.y), bold = false
             switch n.kind {
-            case .topic: label = n.title; anchor = .bottom; at = CGPoint(x: p.x, y: p.y - r - 3); bold = true
-            case .decision where n.status == .locked || view.zoom > 1.1 || isSelected: label = String(n.title.prefix(view.zoom > 1.1 ? 48 : 26))
-            case .round where (model.graphRoundSize[n.id] ?? 0) >= 24 || isSelected:
-                label = "R\(Int(n.id.drop { !$0.isNumber }) ?? 0) · \(model.graphRoundSize[n.id] ?? 0)"; anchor = .bottom; at = CGPoint(x: p.x, y: p.y - r - 3)
-            case .picture where view.zoom > 1.6 || isSelected: label = String(n.title.prefix(30))
+            case .topic where isActiveTopic || isHovered || isSelected || view.zoom > 1.35:
+                label = n.title; anchor = .bottom; at = CGPoint(x: p.x, y: p.y - r - 6); bold = true
+            case .decision where isSelected || isHovered || view.zoom > 1.65:
+                label = String(n.title.prefix(34))
+            case .round where isSelected || isHovered || view.zoom > 1.85:
+                label = "R\(Int(n.id.drop { !$0.isNumber }) ?? 0) · \(model.graphRoundSize[n.id] ?? 0)"; anchor = .bottom; at = CGPoint(x: p.x, y: p.y - r - 4)
+            case .picture where isSelected || isHovered || view.zoom > 2.2:
+                label = String(n.title.prefix(28))
             default: break
             }
             guard let label else { continue }
-            var text = Text(label).font(.system(size: bold ? 12 : 10.5, weight: bold ? .bold : .regular))
-            text = text.foregroundColor(n.kind == .decision ? Theme.accentText : .primary)
+            var text = Text(label).font(.system(size: bold ? 12 : 10.5, weight: bold ? .semibold : .medium))
+            text = text.foregroundColor(n.kind == .topic && isActiveTopic ? Theme.accentText : (dark ? .white.opacity(0.92) : .black.opacity(0.86)))
             context.drawLayer { layer in
-                layer.addFilter(.shadow(color: Theme.wall, radius: 2.5, x: 0, y: 0, blendMode: .normal, options: []))
+                layer.addFilter(.shadow(color: dark ? .black.opacity(0.85) : Theme.wall, radius: 3, x: 0, y: 0, blendMode: .normal, options: []))
                 layer.opacity = a
                 layer.draw(text, at: at, anchor: anchor)
             }
         }
+    }
+
+    private func topicSymbol(for title: String) -> String {
+        let lower = title.lowercased()
+        if lower.contains("tool") || lower.contains("gear") || lower.contains("equip") { return "wrench.and.screwdriver" }
+        if lower.contains("light") || lower.contains("mood") || lower.contains("time") { return "sun.max" }
+        if lower.contains("ui") || lower.contains("hud") || lower.contains("menu") { return "macwindow" }
+        if lower.contains("sound") || lower.contains("audio") || lower.contains("music") { return "waveform" }
+        if lower.contains("look") || lower.contains("art") || lower.contains("style") || lower.contains("visual") { return "paintpalette" }
+        if lower.contains("world") || lower.contains("city") || lower.contains("env") || lower.contains("level") { return "building.2" }
+        if lower.contains("player") || lower.contains("char") || lower.contains("hand") || lower.contains("arm") { return "figure.stand" }
+        if lower.contains("feel") || lower.contains("core") || lower.contains("play") || lower.contains("loop") { return "sparkles" }
+        if lower.contains("cam") || lower.contains("view") || lower.contains("shot") { return "camera" }
+        if lower.contains("platform") || lower.contains("rig") || lower.contains("rope") { return "square.stack.3d.up" }
+        if lower.contains("color") || lower.contains("palette") { return "swatchpalette" }
+        return "circle.hexagongrid"
     }
 }
 
@@ -307,21 +446,39 @@ private struct GraphLinkForm: View {
 /// The one small control: lets the owner pick the look by hand. Auto follows what is selected or filtered.
 private struct LookPicker: View {
     @Environment(AppModel.self) private var model
+    var compact = false
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(GraphLook.allCases, id: \.self) { look in
-                Button { model.graphLook = look } label: {
-                    Text(look.rawValue).font(.system(size: 12, weight: model.graphLook == look ? .semibold : .regular))
-                        .foregroundStyle(model.graphLook == look ? Color.primary : Color.secondary)
-                        .padding(.horizontal, 11).frame(height: 26)
-                        .background(Capsule().fill(model.graphLook == look ? Color.primary.opacity(0.16) : .clear))
+        if compact {
+            Menu {
+                ForEach(GraphLook.allCases, id: \.self) { look in
+                    Button { model.graphLook = look } label: {
+                        if model.graphLook == look { Label(look.rawValue, systemImage: "checkmark") } else { Text(look.rawValue) }
+                    }
                 }
-                .buttonStyle(.plain)
-                .help(help(look))
+            } label: {
+                Label(model.graphLook.rawValue, systemImage: "circle.hexagongrid")
+                    .font(.system(size: 12, weight: .semibold))
+                    .padding(.horizontal, 10).frame(height: 28)
             }
+            .menuStyle(.borderlessButton).fixedSize()
+            .background(Theme.wall.opacity(0.84), in: Capsule())
+            .glassEffect(.regular, in: Capsule())
+        } else {
+            HStack(spacing: 2) {
+                ForEach(GraphLook.allCases, id: \.self) { look in
+                    Button { model.graphLook = look } label: {
+                        Text(look.rawValue).font(.system(size: 12, weight: model.graphLook == look ? .semibold : .regular))
+                            .foregroundStyle(model.graphLook == look ? Color.primary : Color.secondary)
+                            .padding(.horizontal, 11).frame(height: 26)
+                            .background(Capsule().fill(model.graphLook == look ? Theme.pillActive : .clear))
+                    }
+                    .buttonStyle(.plain)
+                    .help(help(look))
+                }
+            }
+            .padding(3).background(Theme.wall.opacity(0.84), in: Capsule()).glassEffect(.regular, in: Capsule())
         }
-        .padding(3).glassEffect(.regular, in: Capsule())
     }
 
     private func help(_ look: GraphLook) -> String {
@@ -401,7 +558,10 @@ private struct AroundNode: View {
             case .picture: picture(side: h)
             case .round:
                 Text("R\(Int(node.id.drop { !$0.isNumber }) ?? 0)")
-                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.primary)
+                    .font(.system(size: max(7.5, 10.5 * ts), weight: .semibold).monospacedDigit())
+                    .minimumScaleFactor(0.55)
+                    .lineLimit(1)
+                    .foregroundStyle(.primary)
                     .frame(width: h, height: h)
                     .background(Circle().fill(Theme.wall)).overlay(Circle().strokeBorder(.primary.opacity(0.7), lineWidth: 1.2))
             case .decision:
@@ -443,25 +603,101 @@ private struct AroundNode: View {
 }
 
 private struct Tooltip: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     let node: BoardGraph.Node
     let size: Int
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(node.title.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 12, weight: .semibold)).lineLimit(2)
-            Text(detail).font(Theme.fact).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .frame(maxWidth: 240, alignment: .leading)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 10))
+    var clusterCount = 0
+    var isNeed = false
+
+    private var thumbnailURL: URL? {
+        guard node.kind == .picture, let record = model.library.all[node.id] else { return nil }
+        return model.library.pictures(of: record).first.flatMap { model.workspace?.thumbnailURL(of: $0) }
     }
-    private var detail: String {
+
+    private var mediaKindLabel: String {
+        guard let record = model.library.all[node.id], let ext = model.files(of: record).first?.url.pathExtension.lowercased() else {
+            return node.kind.rawValue.capitalized
+        }
+        switch ext {
+        case "mp4", "mov", "webm": return "Video"
+        case "glb", "gltf", "usdz", "obj", "fbx": return "3D Model"
+        default: return "Picture"
+        }
+    }
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        VStack(alignment: .leading, spacing: 8) {
+            if let url = thumbnailURL {
+                FilePicture(url: url, side: 320)
+                    .frame(width: 224, height: 112)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75))
+            }
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(isNeed ? Color.orange : (node.status == .locked ? Theme.accent : Color.secondary.opacity(0.6)))
+                    .frame(width: 6, height: 6)
+                Text(node.topic ?? node.kind.rawValue.capitalized)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(isNeed ? Color.orange : Theme.accentText)
+                Spacer(minLength: 4)
+                Text(kindBadge)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            Text(node.title.replacingOccurrences(of: "\n", with: " "))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(dark ? Color.white : Color.primary)
+                .lineLimit(2)
+            Divider().opacity(0.45)
+            VStack(spacing: 4) {
+                if let statusLabel {
+                    row("Status", statusLabel)
+                }
+                if let round = node.round {
+                    row("Round", "R\(Int(round.drop { !$0.isNumber }) ?? 0)")
+                }
+                if node.kind == .round {
+                    row("Items", "\(size)")
+                } else if node.kind == .topic {
+                    row("Nodes", "\(clusterCount)")
+                } else if node.kind == .picture {
+                    row("Media", mediaKindLabel)
+                }
+            }
+        }
+        .padding(11)
+        .frame(width: 246, alignment: .leading)
+        .background((dark ? Color(red: 0.11, green: 0.115, blue: 0.13) : Color.white).opacity(dark ? 0.88 : 0.92), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.primary.opacity(dark ? 0.14 : 0.1), lineWidth: 0.9))
+        .shadow(color: .black.opacity(dark ? 0.42 : 0.14), radius: 16, y: 6)
+    }
+
+    private func row(_ key: String, _ value: String) -> some View {
+        let dark = colorScheme == .dark
+        return HStack {
+            Text(key).font(.system(size: 11)).foregroundStyle(dark ? Color.white.opacity(0.65) : Color.secondary)
+            Spacer()
+            Text(value).font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(dark ? Color.white : Color.primary)
+        }
+    }
+
+    private var kindBadge: String {
         switch node.kind {
-        case .picture: "Picture" + (node.status.map { " · \($0.rawValue)" } ?? "") + (node.round.map { " · round \(Int($0.drop { !$0.isNumber }) ?? 0)" } ?? "")
-        case .round: "Round · \(size) pictures"
-        case .decision: "Decision" + (node.status.map { " · \($0.rawValue)" } ?? "") + (node.topic.map { " · \($0)" } ?? "")
-        case .topic: "Topic · click to filter"
+        case .picture: mediaKindLabel
+        case .round: "Round"
+        case .decision: "Decision"
+        case .topic: "Cluster"
         case .note: "Note"
         }
+    }
+
+    private var statusLabel: String? {
+        if isNeed { return "Needs You" }
+        return node.status?.rawValue.capitalized
     }
 }
 
@@ -474,15 +710,19 @@ private struct BackLabel: LabelStyle {
 }
 
 private struct Legend: View {
+    @Environment(\.colorScheme) private var colorScheme
     var body: some View {
-        HStack(spacing: 14) {
-            item(Circle().fill(.secondary).frame(width: 6, height: 6), "picture")
-            item(Circle().fill(Theme.accent).frame(width: 8, height: 8), "decision")
-            item(Circle().strokeBorder(.primary.opacity(0.7), lineWidth: 1.2).frame(width: 9, height: 9), "round")
-            item(RoundedRectangle(cornerRadius: 3).fill(Theme.accent.opacity(0.3)).overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.accent)).frame(width: 9, height: 9), "topic")
+        let dark = colorScheme == .dark
+        let ink = dark ? Color.white.opacity(0.75) : Color.secondary
+        HStack(spacing: 13) {
+            item(Circle().strokeBorder(Theme.accent, lineWidth: 1.4).frame(width: 8, height: 8), "locked")
+            item(Circle().strokeBorder(Color.orange, lineWidth: 1.2).frame(width: 8, height: 8), "needs you")
+            item(Circle().fill(ink.opacity(0.75)).frame(width: 5.5, height: 5.5), "candidate")
+            item(RoundedRectangle(cornerRadius: 3).strokeBorder(ink.opacity(0.6), lineWidth: 1).frame(width: 9, height: 9), "topic")
         }
-        .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-        .padding(.horizontal, 14).frame(height: 32)
+        .font(.system(size: 11)).foregroundStyle(ink).lineLimit(1).fixedSize()
+        .padding(.horizontal, 13).frame(height: 30)
+        .background((dark ? Color(red: 0.11, green: 0.115, blue: 0.13) : Color.white).opacity(0.86), in: Capsule())
         .glassEffect(.regular, in: Capsule())
     }
     private func item<V: View>(_ shape: V, _ name: String) -> some View { HStack(spacing: 5) { shape; Text(name) } }
