@@ -2,7 +2,7 @@
 
 Read this before working here, and again after your context is compacted. Written 2026-12-08 by the Claude session that built the app, when the work moved to Codex.
 
-Plan: [docs/final-plan.md](docs/final-plan.md) (F1–F9). History: [README.md](README.md), [docs/search-plan.md](docs/search-plan.md), [docs/mouse-pass.md](docs/mouse-pass.md). Hand-over records: `../game-canvas-agent/docs/continuity/`.
+Plan: [docs/final-plan.md](docs/final-plan.md) (F1–F9). History: [README.md](README.md), [docs/search-plan.md](docs/search-plan.md), [docs/mouse-pass.md](docs/mouse-pass.md). Hand-over records: `../relienne-agent/docs/continuity/`.
 
 ## Rules the owner set
 
@@ -75,7 +75,7 @@ Checking by screen:
 - Installed `/Applications/Relienne.app` and updated `build/DerivedData/Build/Products/Debug/Game Canvas.app` and `~/.local/bin/canvas`; verified signatures (`codesign --verify --deep`) and launched `/Applications/Relienne.app`. Live board `canvas check` returned `problems: []`.
 - Remaining open real-pointer checks in [mouse-pass.md](docs/mouse-pass.md): Finder drop, Purpose drag-to-approach, and observing the live Dock badge / silent notification in the background (this shell lacks Accessibility permission).
 - The final review retry on 12 December produced inconclusive pointer results; a fixture need reached the app but the Dock and system notification were not observed. See `docs/final-review-2026-12-12.md`; do not claim closure while the checklist and fresh-session routing remain open.
-- F7: `../game/games/skyscraper-cleaners/RELIENNE.md` (linked by `AGENTS.md` and `CLAUDE.md`) and the project-scoped `relienne` skill (`../game-canvas-agent/skills/relienne/SKILL.md`, linked into `.claude/skills/` and `.agents/skills/` under `games/skyscraper-cleaners/`) are wired for Skyscraper Cleaners. Fresh-session instruction loading in a newly launched SC chat remains unverified here.
+- F7: `../game/games/skyscraper-cleaners/RELIENNE.md` (linked by `AGENTS.md` and `CLAUDE.md`) and the project-scoped `relienne` skill (`../relienne-agent/skills/relienne/SKILL.md`, linked into `.claude/skills/` and `.agents/skills/` under `games/skyscraper-cleaners/`) are wired for Skyscraper Cleaners. Fresh-session instruction loading in a newly launched SC chat remains unverified here.
 - On 13 December, `codex debug prompt-input` confirmed fresh Codex prompt assembly includes the game-scoped instruction and skill in the game-context directory, but not in `know-how`. The existing game-session bridge now points to the scoped instructions; actual Claude routing and existing-session receipt remain unverified. See `docs/mouse-pass.md`.
 - F8: Private GitHub backups live at `0merUfuk/relienne` (source) and `0merUfuk/relienne-board-backup` (Skyscraper Cleaners board).
 - F6/testing artifacts still live under `build/f6/` and `build/f4-worktree/`. Keep `resource-guard` active on all Swift/Xcode builds.
