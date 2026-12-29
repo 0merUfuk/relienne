@@ -87,18 +87,22 @@ struct GraphScreen: View {
                         Label(model.selection != nil && model.topic != nil ? "Back to \(model.topic ?? "")" : "Whole board", systemImage: "chevron.left")
                             .labelStyle(BackLabel(iconOnly: proxy.size.width < 700))
                             .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(colorScheme == .dark ? Color.white : Color.black)
                     }
                     .buttonStyle(.plain).padding(.horizontal, proxy.size.width < 700 ? 10 : 14).frame(height: 32)
+                    .background(Theme.wall.opacity(0.84), in: Capsule())
                     .glassEffect(.regular.interactive(), in: Capsule())
                     .padding(14)
                     .help("Back to the whole board (Esc)")
                 }
                 if rubber != nil || model.graphLinkBox != nil { joinPreview(in: proxy.size) }
-                if let box = model.graphLinkBox, let a = model.graphScreen(box.from), let b = model.graphScreen(box.to) {
+                if let box = model.graphLinkBox, let _ = model.graphScreen(box.from), let b = model.graphScreen(box.to) {
                     // Beside the dot you dropped on, so the two pictures stay in sight.
+                    let halfW = min(130.0, proxy.size.width / 2)
+                    let halfH = min(140.0, proxy.size.height / 2)
                     let right = b.x + 80 + 236 < proxy.size.width || b.x < proxy.size.width / 2
                     GraphLinkForm(box: box)
-                        .position(x: min(max(right ? b.x + 80 + 118 : b.x - 80 - 118, 130), proxy.size.width - 130), y: min(max(b.y, 130), proxy.size.height - 150))
+                        .position(x: min(max(right ? b.x + 80 + 118 : b.x - 80 - 118, halfW), proxy.size.width - halfW), y: min(max(b.y, halfH), proxy.size.height - halfH))
                 }
                 if let toast = model.graphToast {
                     HStack(spacing: 12) {
@@ -173,8 +177,11 @@ struct GraphScreen: View {
         let cardW = 248.0, cardH = 176.0
         let preferRight = screen.x + 26 + cardW < size.width - 16
         let x = preferRight ? screen.x + 26 + cardW / 2 : screen.x - 26 - cardW / 2
-        let y = min(max(screen.y - 12, cardH / 2 + 16), size.height - cardH / 2 - 58)
-        return CGPoint(x: min(max(x, cardW / 2 + 14), size.width - cardW / 2 - 14), y: y)
+        let minX = min(cardW / 2 + 14, size.width / 2)
+        let minY = min(cardH / 2 + 16, size.height / 2)
+        let maxY = max(minY, size.height - cardH / 2 - 58)
+        let y = min(max(screen.y - 12, minY), maxY)
+        return CGPoint(x: min(max(x, minX), max(minX, size.width - minX)), y: y)
     }
 
     private func constellationBackdrop(size: CGSize) -> some View {
@@ -438,6 +445,7 @@ private struct GraphLinkForm: View {
         }
         .padding(7).frame(width: 236)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.primary.opacity(0.12), lineWidth: 1))
         .shadow(color: .black.opacity(0.28), radius: 16, y: 6)
         .onAppear { typing = true }
     }
@@ -446,9 +454,13 @@ private struct GraphLinkForm: View {
 /// The one small control: lets the owner pick the look by hand. Auto follows what is selected or filtered.
 private struct LookPicker: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     var compact = false
 
     var body: some View {
+        let dark = colorScheme == .dark
+        let activeInk = dark ? Color.white : Color.black
+        let idleInk = dark ? Color.white.opacity(0.68) : Color.black.opacity(0.62)
         if compact {
             Menu {
                 ForEach(GraphLook.allCases, id: \.self) { look in
@@ -459,7 +471,8 @@ private struct LookPicker: View {
             } label: {
                 Label(model.graphLook.rawValue, systemImage: "circle.hexagongrid")
                     .font(.system(size: 12, weight: .semibold))
-                    .padding(.horizontal, 10).frame(height: 28)
+                    .foregroundStyle(activeInk)
+                    .padding(.horizontal, 12).frame(height: 32)
             }
             .menuStyle(.borderlessButton).fixedSize()
             .background(Theme.wall.opacity(0.84), in: Capsule())
@@ -467,11 +480,12 @@ private struct LookPicker: View {
         } else {
             HStack(spacing: 2) {
                 ForEach(GraphLook.allCases, id: \.self) { look in
+                    let active = model.graphLook == look
                     Button { model.graphLook = look } label: {
-                        Text(look.rawValue).font(.system(size: 12, weight: model.graphLook == look ? .semibold : .regular))
-                            .foregroundStyle(model.graphLook == look ? Color.primary : Color.secondary)
+                        Text(look.rawValue).font(.system(size: 12, weight: active ? .semibold : .regular))
+                            .foregroundStyle(active ? activeInk : idleInk)
                             .padding(.horizontal, 11).frame(height: 26)
-                            .background(Capsule().fill(model.graphLook == look ? Theme.pillActive : .clear))
+                            .background(Capsule().fill(active ? Theme.pillActive : .clear))
                     }
                     .buttonStyle(.plain)
                     .help(help(look))
@@ -645,7 +659,7 @@ private struct Tooltip: View {
                 Spacer(minLength: 4)
                 Text(kindBadge)
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(dark ? Color.white.opacity(0.68) : Color.secondary)
             }
             Text(node.title.replacingOccurrences(of: "\n", with: " "))
                 .font(.system(size: 13, weight: .semibold))
@@ -714,9 +728,10 @@ private struct Legend: View {
     var body: some View {
         let dark = colorScheme == .dark
         let ink = dark ? Color.white.opacity(0.75) : Color.secondary
+        let needColor = Color(red: 0.96, green: 0.55, blue: 0.05)
         HStack(spacing: 13) {
             item(Circle().strokeBorder(Theme.accent, lineWidth: 1.4).frame(width: 8, height: 8), "locked")
-            item(Circle().strokeBorder(Color.orange, lineWidth: 1.2).frame(width: 8, height: 8), "needs you")
+            item(Circle().strokeBorder(needColor, lineWidth: 1.2).frame(width: 8, height: 8), "needs you")
             item(Circle().fill(ink.opacity(0.75)).frame(width: 5.5, height: 5.5), "candidate")
             item(RoundedRectangle(cornerRadius: 3).strokeBorder(ink.opacity(0.6), lineWidth: 1).frame(width: 9, height: 9), "topic")
         }

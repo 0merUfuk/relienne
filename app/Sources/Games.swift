@@ -1,6 +1,7 @@
 import AppKit
 import BoardCore
 import BoardImport
+import SwiftUI
 import UserNotifications
 
 /// Holds the game on screen. Switching games makes a fresh one, so nothing of the last game lingers.
@@ -31,13 +32,31 @@ final class AppHost {
         new.host = self
     }
 
+    static func colorScheme(for choice: String) -> ColorScheme? {
+        choice == "dark" ? .dark : choice == "light" ? .light : nil
+    }
+
     static func applyAppearance() {
         let choice = UserDefaults.standard.string(forKey: "appearance")
         let resolved: NSAppearance? = choice == "light" ? NSAppearance(named: .aqua) : choice == "dark" ? NSAppearance(named: .darkAqua) : nil
         NSApplication.shared.appearance = resolved
+        func syncTree(_ view: NSView, isRoot: Bool) {
+            if !isRoot, let app = view.appearance {
+                let wantDark = resolved?.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                let hasDark = app.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                if resolved == nil || wantDark != hasDark {
+                    view.appearance = resolved
+                }
+            }
+            view.needsDisplay = true
+            for sub in view.subviews { syncTree(sub, isRoot: false) }
+        }
         for window in NSApplication.shared.windows {
             window.appearance = resolved
-            window.contentView?.needsDisplay = true
+            if let root = window.contentView?.superview ?? window.contentView {
+                syncTree(root, isRoot: true)
+                root.layoutSubtreeIfNeeded()
+            }
             window.displayIfNeeded()
         }
     }
@@ -204,6 +223,11 @@ extension AppModel {
         saveNote(undo: nil)
         rememberWindowView()
         stage = .welcome
+        constellationCache = nil
+        graphNeedIDsCache = nil
+        aroundCache = nil
+        outlineCache = nil
+        graphSignature = 0
         stopWatching()
         stopSyncing()
         NSApplication.shared.dockTile.badgeLabel = nil

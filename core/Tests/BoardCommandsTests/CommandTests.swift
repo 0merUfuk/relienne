@@ -139,7 +139,17 @@ struct Shell {
         #expect(s.run("need", "Slice review", "--text", "What's missing?", "--page", "https://claude.ai/artifact/x").code == 0)
         let need = try #require(Library(try s.ws.find()).needs().first)
         #expect(need.title == "Slice review"); #expect(need["askedBy"] == "main")
-        #expect(s.run("need", "--done", need.id, "--if-rev", "1").code == 0)
+        #expect(s.run("need", "--done", need.id, "--if-rev", "1").code == 2)
+        #expect(s.run("need", "--done", need.id, "--if-rev", "1", "--answer", "Yes", "--not-needed", "no").code == 2)
+        #expect(s.run("need", "--done", need.id, "--if-rev", "1", "--answer", "Yes", "--decision", "Slice", "--choose").code == 1)
+        let resolved = s.run("need", "--done", need.id, "--if-rev", "1", "--answer", "Looks good", "--decision", "Slice approved", "--choose", "--owner-said", "Looks good")
+        #expect(resolved.code == 0)
+        let archivedNeed = try s.ws.item(need.id)
+        #expect(archivedNeed.isArchived)
+        #expect(archivedNeed["answer"] == "Looks good")
+        let decisionID = try #require(archivedNeed["decisionId"]?.stringValue)
+        #expect(try s.ws.item(decisionID).status == .chosen)
+        #expect(s.run("get", need.id).output.contains("answer: Looks good"))
         #expect(Library(try s.ws.find(Query(includeArchived: true))).needs().isEmpty)
         #expect(try s.ws.check().isEmpty)
     }
@@ -192,6 +202,70 @@ struct Shell {
         let two = Command.run(["find"], environment: [:], boardsFolder: s.folder)
         #expect(two.code == 2); #expect(two.error.contains("--game"))
         #expect(Command.run(["find", "--game", "Test Game"], environment: [:], boardsFolder: s.folder).code == 0)
+    }
+    @Test func findReportsSyncStatusPendingDecisionsAndStaleNeeds() throws {
+        let s = try Shell()
+        let game = s.folder.appendingPathComponent("game")
+        try FileManager.default.createDirectory(at: game.appendingPathComponent("docs"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: game.appendingPathComponent("gen-contents/iter-10"), withIntermediateDirectories: true)
+        try Data("- **The climb into winter: approved** (owner, \(Workspace.today()): \"Yes\").\n".utf8).write(to: game.appendingPathComponent("docs/direction-log.md"))
+        let board = s.folder.appendingPathComponent("Synced.gamecanvas")
+        let ws = try Workspace.create(at: board, game: "Synced", sourceRoots: [game.path])
+        try ws.addItem(.need, title: "Old question", id: "n-old", fields: ["askedBy": "lead"], by: .owner)
+        // Backdate created timestamp to trigger stale flagging cleanly via a fresh sync.
+        let needFile = board.appendingPathComponent("items/n-old.json")
+        let oldDate = "2026-12-20T00:00:00.000Z"
+        var fields = try JSONDecoder().decode(Fields.self, from: Data(contentsOf: needFile))
+        fields["created"] = .string(oldDate)
+        try JSONEncoder().encode(fields).write(to: needFile)
+
+        let synced = Command.run(["sync", "--no-models", "--as", "session-start", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        #expect(synced.code == 0)
+        #expect(synced.output.contains("waiting for the owner"))
+        #expect(synced.output.contains("more than 3 days"))
+
+        let skipped = Command.run(["sync", "--if-stale", "--max-age", "60", "--quiet", "--as", "session-start", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        #expect(skipped.code == 0); #expect(skipped.output.isEmpty)
+
+        let winter = Command.run(["find", "--text", "winter", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        #expect(winter.code == 0)
+        #expect(winter.output.contains("not on board yet"))
+        #expect(winter.output.contains("The climb into winter"))
+        #expect(winter.output.contains("sync: last synced"))
+        #expect(winter.output.contains("1 of 1 open question waiting >3d"))
+
+        let winterJSON = try s.json(Command.run(["find", "--text", "winter", "--json", "--file", board.path], environment: [:], boardsFolder: s.folder))
+        #expect(winterJSON["staleNeeds"] == 1)
+        #expect(winterJSON["pendingMatches"]?.arrayValue?.count == 1)
+        #expect(winterJSON["sync"]?.objectValue?["waiting"]?.objectValue?["decisions"] == 1)
+
+        let status = Command.run(["status", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        #expect(status.code == 0); #expect(status.output.contains("n-old")); #expect(status.output.contains("stale"))
+
+        let shortStatus = Command.run(["status", "--short", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        #expect(shortStatus.code == 0)
+        #expect(!shortStatus.output.contains("\n"))
+        #expect(shortStatus.output.hasPrefix("Synced") == false)
+        #expect(shortStatus.output.hasPrefix("Relienne: synced"))
+        #expect(shortStatus.output.contains("1 decision waiting"))
+        #expect(shortStatus.output.contains("1 stale question"))
+
+        // Closing with --answer alone prints a gentle reminder to record decisions.
+        let closedOnly = Command.run(["need", "--done", "n-old", "--if-rev", "1", "--answer", "Yes", "--as", "lead", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        #expect(closedOnly.code == 0)
+        #expect(closedOnly.output.contains("tip:"))
+
+        // Export decisions reads from the board (single source of truth).
+        _ = Command.run(["add", "decision", "Glass lobby", "--topic", "Tower", "--id", "d-lobby", "--as", "lead", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        _ = Command.run(["decide", "d-lobby", "--if-rev", "1", "--lock", "--owner-said", "Lock glass lobby", "--as", "lead", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        let md = Command.run(["export", "decisions", "--status", "locked", "--file", board.path], environment: [:], boardsFolder: s.folder)
+        #expect(md.code == 0)
+        #expect(md.output.contains("# Decisions — Synced"))
+        #expect(md.output.contains("Glass lobby"))
+        #expect(md.output.contains("Lock glass lobby"))
+        let exportedJSON = try s.json(Command.run(["export", "decisions", "--format", "json", "--since", Workspace.today(), "--file", board.path], environment: [:], boardsFolder: s.folder))
+        #expect(exportedJSON["total"] == 1)
+        #expect(Command.run(["export", "decisions", "--since", "bad-date", "--file", board.path], environment: [:], boardsFolder: s.folder).code == 2)
     }
 }
 

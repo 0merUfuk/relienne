@@ -27,6 +27,7 @@ extension AppModel {
             guard case .ready = stage else { return }
             guard ws.url == workspace?.url else { return sync() }
             if case .success(let report) = result {
+                lastSyncStatus = Sync.status(ws)
                 newDecisions = report.review.decisions.isEmpty ? nil : report.review
                 attention()
                 watch(report.folders)
@@ -63,7 +64,29 @@ extension AppModel {
             let report = try Sync.decide(review, ticked: ticked, in: ws)
             if !report.problems.isEmpty { errorMessage = report.problems.prefix(6).joined(separator: "\n") }
         } catch { errorMessage = "\(error)" }
+        lastSyncStatus = Sync.status(ws)
         reload()
         sync()
+    }
+
+    /// Confirms or dismisses one group of decisions, leaving the remaining groups open to review next.
+    func decideGroup(_ group: DecisionGroup, in review: ImportPlan, ticked: [String: Status], old: Bool) {
+        guard let ws = workspace else { return }
+        let groupIDs = Set(group.decisions.map(\.id))
+        let groupTicked = ticked.filter { groupIDs.contains($0.key) }
+        do {
+            let report = try Sync.decide(group.decisions, ticked: groupTicked, in: ws)
+            if !report.problems.isEmpty { errorMessage = report.problems.prefix(6).joined(separator: "\n") }
+        } catch { errorMessage = "\(error)"; return }
+        var remaining = review
+        remaining.decisions.removeAll { groupIDs.contains($0.id) }
+        if old {
+            oldDecisions = remaining.decisions.isEmpty ? nil : remaining
+        } else {
+            newDecisions = remaining.decisions.isEmpty ? nil : remaining
+            if remaining.decisions.isEmpty { reviewingDecisions = false }
+        }
+        lastSyncStatus = Sync.status(ws)
+        reload()
     }
 }

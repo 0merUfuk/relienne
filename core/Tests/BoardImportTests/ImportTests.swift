@@ -409,4 +409,42 @@ struct Game {
         let text = "# Notes\n- not dated\n- 2026-12-01 lead: **one**\n- 2026-12-07 ui: two\n- 2026-12-07 ui: `three`\n"
         #expect(SessionNotes.parse(text, limit: 2).map(\.text) == ["ui: three", "ui: two"])
     }
+    @Test func syncStatusTracksTimestampPendingModelsAndGroupDecisions() throws {
+        let (g, ws) = try made()
+        try g.text("game/gen-contents/iter-91/01-prop.glb", "model data")
+        try g.text("game/docs/direction-log.md", "- **Winter plan: approved** (owner, 2099-01-01).\n- **New cars: approved** (owner, 2099-01-02).\n")
+        let report = try Sync.run(ws, settle: 0, blender: nil, models: 0)
+        #expect(report.modelsLeft == 1)
+        #expect(report.review.decisions.count == 2)
+        let status = Sync.status(ws)
+        #expect(status.lastSyncedAt != nil)
+        #expect(!status.fromFileDate)
+        #expect(status.pending?.models == 1)
+        #expect(status.pending?.decisions == 2)
+        #expect(status.pending?.decisionItems.contains(where: { $0.title.contains("Winter") }) == true)
+
+        // Confirming just one decision removes only that one from pending and seen keeps the other open.
+        let winter = try #require(report.review.decisions.first { $0.title.contains("Winter") })
+        _ = try Sync.decide([winter], ticked: [winter.id: .chosen], in: ws)
+        let after = Sync.status(ws)
+        #expect(after.pending?.decisions == 1)
+        #expect(try Sync.run(ws, write: false, settle: 0).review.decisions.map(\.title) == ["New cars: approved"])
+    }
+    @Test func likelyDuplicateDecisionsAreGroupedWithBestFirst() throws {
+        let d1 = DecisionPlan(id: "d1", title: "The climb into winter, the lead's proposal from the owner's ideas", status: .chosen, date: "2026-12-25", quote: nil, page: nil, iteration: "iter-168", topic: "Environment", picks: [], sourceFile: "direction-log.md", sourceLine: 848, text: "proposal", doubt: "not strict")
+        let d2 = DecisionPlan(id: "d2", title: "The climb into winter: approved", status: .chosen, date: "2026-12-25", quote: "Yes, like this", page: nil, iteration: "iter-168", topic: "Environment", picks: [], sourceFile: "direction-log.md", sourceLine: 849, text: "approved", doubt: nil)
+        let d3 = DecisionPlan(id: "d3", title: "Bucket shape locked", status: .locked, date: "2026-12-28", quote: "Lock it", page: nil, iteration: "iter-170", topic: "Tools", picks: [], sourceFile: "direction-log.md", sourceLine: 860, text: "bucket", doubt: nil)
+        let d4 = DecisionPlan(id: "d4", title: "Same picture variant A", status: .chosen, date: "2026-12-20", quote: nil, page: nil, iteration: nil, topic: "Tower", picks: ["fp-1"], sourceFile: "a.md", sourceLine: 1, text: "a", doubt: nil)
+        let d5 = DecisionPlan(id: "d5", title: "Totally different label", status: .locked, date: "2026-12-21", quote: nil, page: nil, iteration: nil, topic: "Tower", picks: ["fp-1"], sourceFile: "b.md", sourceLine: 1, text: "b", doubt: nil)
+
+        let groups = DecisionGrouping.group([d1, d2, d3, d4, d5])
+        let dups = groups.filter(\.isLikelyDuplicate)
+        #expect(dups.count == 2)
+        let winterGroup = try #require(dups.first { $0.decisions.contains { $0.id == "d2" } })
+        #expect(winterGroup.decisions.map(\.id) == ["d2", "d1"])
+        let picGroup = try #require(dups.first { $0.reason == "Same pictures" })
+        #expect(picGroup.decisions.map(\.id) == ["d5", "d4"])
+        let singles = groups.filter { !$0.isLikelyDuplicate }
+        #expect(singles.map(\.label) == ["Tools"])
+    }
 }

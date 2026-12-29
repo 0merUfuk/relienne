@@ -120,7 +120,7 @@ private struct Chip: View {
             HStack(spacing: 6) {
                 if confirmed { Image(systemName: "checkmark.circle.fill").font(.system(size: 10)) }
                 Text(title).font(.system(size: 13, weight: on ? .semibold : .regular))
-                Text("\(count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.tertiary)
+                Text("\(count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(on ? Theme.accentText.opacity(0.85) : .secondary)
             }
             .foregroundStyle(on ? AnyShapeStyle(Theme.accentText) : AnyShapeStyle(.secondary))
             .padding(.horizontal, 13).padding(.vertical, 7)
@@ -185,23 +185,15 @@ private struct PurposePictures: View {
         let groups = unsorted ? model.purposes.unsorted(topic: model.topic) : path.approach.map(model.purposes.pictures(of:)) ?? []
         VStack(alignment: .leading, spacing: 12) {
             Divider()
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(unsorted ? "Not sorted yet" : path.approach?.title ?? "").font(Theme.section)
-                    Text(unsorted ? "Pictures no approach has. Drag one onto an approach after picking a job, or right-click it."
-                         : "\(path.job ?? "") → \(path.part ?? "") · \(groups.count) picture\(groups.count == 1 ? "" : "s")")
-                        .font(.system(size: 12)).foregroundStyle(.tertiary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 10) {
+                    approachHeading(groupsCount: groups.count, path: path, unsorted: unsorted)
+                    Spacer()
+                    approachActions(path: path, unsorted: unsorted)
                 }
-                Spacer()
-                if !unsorted, let approach = path.approach {
-                    if approach.status == .chosen {
-                        Label("Confirmed by you", systemImage: "checkmark.circle.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accentText)
-                    } else {
-                        Text("Suggested by an agent").font(.system(size: 12)).foregroundStyle(.secondary)
-                        Button("Confirm") { model.confirm(approach) }.help("This is right. Sessions then need your words to change it.")
-                    }
-                    Menu { ApproachItems(approach: approach) } label: { Image(systemName: "ellipsis.circle") }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                VStack(alignment: .leading, spacing: 8) {
+                    approachHeading(groupsCount: groups.count, path: path, unsorted: unsorted)
+                    HStack(spacing: 10) { approachActions(path: path, unsorted: unsorted) }
                 }
             }
             if groups.isEmpty {
@@ -214,6 +206,28 @@ private struct PurposePictures: View {
             }
         }
         .onChange(of: groups.map(\.id), initial: true) { _, ids in model.show(ids) }
+    }
+
+    private func approachHeading(groupsCount: Int, path: PurposePath, unsorted: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(unsorted ? "Not sorted yet" : path.approach?.title ?? "").font(Theme.section)
+            Text(unsorted ? "Pictures no approach has. Drag one onto an approach after picking a job, or right-click it."
+                 : "\(path.job ?? "") → \(path.part ?? "") · \(groupsCount) picture\(groupsCount == 1 ? "" : "s")")
+                .font(.system(size: 12)).foregroundStyle(.tertiary)
+        }
+    }
+
+    @ViewBuilder private func approachActions(path: PurposePath, unsorted: Bool) -> some View {
+        if !unsorted, let approach = path.approach {
+            if approach.status == .chosen {
+                Label("Confirmed by you", systemImage: "checkmark.circle.fill").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.accentText)
+            } else {
+                Text("Suggested by an agent").font(.system(size: 12)).foregroundStyle(.secondary)
+                Button("Confirm") { model.confirm(approach) }.help("This is right. Sessions then need your words to change it.")
+            }
+            Menu { ApproachItems(approach: approach) } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        }
     }
 }
 

@@ -157,38 +157,189 @@ struct DecisionRow: View {
     }
 }
 
-/// Decisions that appeared in the game files since you last looked. Nothing is recorded until you say.
+/// Decisions that appeared in the game files since you last looked, grouped with likely duplicates together.
+/// Nothing is recorded until you confirm a group or the whole review.
 struct DecisionReviewSheet: View {
     @Environment(AppModel.self) private var model
     let plan: ImportPlan
     /// Going through old files: nothing starts ticked, since you may have passed these over on purpose.
     var old = false
     @State private var ticked: [String: Status] = [:]
+    @State private var filter = 0
+    @State private var initialized = false
+
+    private var allGroups: [DecisionGroup] { DecisionGrouping.group(plan.decisions) }
+    private var dupGroupCount: Int { allGroups.filter(\.isLikelyDuplicate).count }
+    private var clearCount: Int { plan.decisions.filter(\.isClear).count }
+    private var doubtCount: Int { plan.decisions.filter { !$0.isClear }.count }
+
+    private var visibleGroups: [DecisionGroup] {
+        switch filter {
+        case 1: return allGroups.filter(\.isLikelyDuplicate)
+        case 2: return DecisionGrouping.group(plan.decisions.filter(\.isClear))
+        case 3: return DecisionGrouping.group(plan.decisions.filter { !$0.isClear })
+        default: return allGroups
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(old ? "Decisions in your game files that aren't on the board" : "New decisions in your game files").font(.system(size: 20, weight: .bold))
-            Text(old ? "Tick the ones that still hold. A choice from an old log may have been replaced since."
-                     : "Ticked: records that name their pictures, and locks. What you leave unticked is not asked again.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 4).padding(.bottom, 10)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(plan.decisions.filter(\.isClear) + plan.decisions.filter { !$0.isClear }) { d in
-                        DecisionRow(plan: plan, decision: d, ticked: $ticked)
-                        Divider()
-                    }
+            Text(old ? "Decisions in your game files that aren't on the board" : "New decisions in your game files")
+                .font(.system(size: 20, weight: .bold))
+            Text(old ? "Tick the ones that still hold. Confirm one group at a time, or confirm all at the bottom."
+                     : "Likely duplicates are grouped together. Confirm one group at a time without dismissing the rest.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 4)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    filterPicker
+                    Spacer(minLength: 8)
+                    bulkButtons
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    filterPicker
+                    bulkButtons
                 }
             }
+            .padding(.top, 12).padding(.bottom, 10)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(visibleGroups) { group in
+                        DecisionGroupCard(
+                            plan: plan,
+                            group: group,
+                            ticked: $ticked,
+                            onConfirmGroup: { confirm(group) }
+                        )
+                    }
+                    if visibleGroups.isEmpty {
+                        Text("Nothing in this filter.").font(.system(size: 12.5)).foregroundStyle(.secondary).padding(.top, 32)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Divider().padding(.top, 8)
             HStack {
-                Button("Tick All") { for d in plan.decisions where ticked[d.id] == nil { ticked[d.id] = d.status } }
-                Button("Untick All") { ticked = [:] }
+                Text("\(plan.decisions.count) waiting · \(ticked.count) ticked")
+                    .font(Theme.fact).foregroundStyle(.secondary)
                 Spacer()
                 Button(old ? "Cancel" : "Later", role: .cancel) { model.reviewingDecisions = false; model.oldDecisions = nil }.keyboardShortcut(.cancelAction)
-                Button(ticked.isEmpty ? "Add None" : "Add \(ticked.count) Decision\(ticked.count == 1 ? "" : "s")") { model.decide(plan, ticked: ticked) }
+                Button(ticked.isEmpty ? "Dismiss All" : "Add \(ticked.count) Decision\(ticked.count == 1 ? "" : "s")") { model.decide(plan, ticked: ticked) }
                     .buttonStyle(.borderedProminent)
             }.padding(.top, 12)
         }
-        .padding(22).frame(width: 780, height: 620)
-        .onAppear { ticked = old ? [:] : Dictionary(uniqueKeysWithValues: plan.decisions.filter(\.startsTicked).map { ($0.id, $0.status) }) }
+        .padding(22)
+        .frame(minWidth: 560, idealWidth: 820, maxWidth: 880, minHeight: 420, idealHeight: 600, maxHeight: 700)
+        .onAppear {
+            if !initialized {
+                ticked = old ? [:] : Dictionary(uniqueKeysWithValues: plan.decisions.filter(\.startsTicked).map { ($0.id, $0.status) })
+                initialized = true
+            }
+        }
+    }
+
+    private var filterPicker: some View {
+        Picker("Filter", selection: $filter) {
+            Text("All · \(plan.decisions.count)").tag(0)
+            Text("Duplicates · \(dupGroupCount)").tag(1)
+            Text("Clear · \(clearCount)").tag(2)
+            Text("Check · \(doubtCount)").tag(3)
+        }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+    }
+
+    private var bulkButtons: some View {
+        HStack(spacing: 8) {
+            Button("Tick Shown") {
+                for d in visibleGroups.flatMap(\.decisions) where ticked[d.id] == nil { ticked[d.id] = d.status }
+            }
+            Button("Untick All") { ticked = [:] }
+        }
+        .controlSize(.small)
+    }
+
+    private func confirm(_ group: DecisionGroup) {
+        let groupIDs = Set(group.decisions.map(\.id))
+        model.decideGroup(group, in: plan, ticked: ticked, old: old)
+        for id in groupIDs { ticked[id] = nil }
+    }
+}
+
+private struct DecisionGroupCard: View {
+    let plan: ImportPlan
+    let group: DecisionGroup
+    @Binding var ticked: [String: Status]
+    let onConfirmGroup: () -> Void
+
+    private var tickedCount: Int { group.decisions.filter { ticked[$0.id] != nil }.count }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    heading
+                    Spacer(minLength: 8)
+                    controls
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    heading
+                    controls
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background((group.isLikelyDuplicate ? Theme.accent : Color.primary).opacity(group.isLikelyDuplicate ? 0.10 : 0.04))
+
+            Divider()
+            VStack(spacing: 0) {
+                ForEach(Array(group.decisions.enumerated()), id: \.element.id) { index, d in
+                    DecisionRow(plan: plan, decision: d, ticked: $ticked)
+                        .padding(.horizontal, 14)
+                    if index < group.decisions.count - 1 { Divider().padding(.horizontal, 14) }
+                }
+            }
+        }
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder((group.isLikelyDuplicate ? Theme.accent : Color.primary).opacity(group.isLikelyDuplicate ? 0.35 : 0.10), lineWidth: 1)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var heading: some View {
+        HStack(spacing: 8) {
+            Image(systemName: group.isLikelyDuplicate ? "square.on.square" : "folder")
+                .foregroundStyle(group.isLikelyDuplicate ? Theme.accentText : Color.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(group.label).font(.system(size: 13.5, weight: .semibold)).lineLimit(2)
+                HStack(spacing: 6) {
+                    if let reason = group.reason {
+                        Text("Likely duplicate · \(reason)")
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.accentText)
+                    }
+                    Text("\(group.decisions.count) item\(group.decisions.count == 1 ? "" : "s")")
+                        .font(Theme.fact).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 6) {
+            if group.isLikelyDuplicate, let best = group.decisions.first {
+                Button("Keep Best") {
+                    for d in group.decisions { ticked[d.id] = nil }
+                    ticked[best.id] = best.status
+                }
+            }
+            Button("All") { for d in group.decisions where ticked[d.id] == nil { ticked[d.id] = d.status } }
+            Button("None") { for d in group.decisions { ticked[d.id] = nil } }
+            Button(tickedCount == 0 ? "Skip Group" : "Confirm \(tickedCount)") { onConfirmGroup() }
+                .buttonStyle(.borderedProminent)
+        }
+        .controlSize(.small)
     }
 }

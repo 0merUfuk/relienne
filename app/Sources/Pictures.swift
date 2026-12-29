@@ -115,6 +115,7 @@ struct FilePicture: View {
 struct MediaMark: View {
     let art: Record
     var small = false
+    var padded = true
 
     var body: some View {
         let media = Media.of(art)
@@ -124,8 +125,8 @@ struct MediaMark: View {
                 if !small { Text(media == .video ? Self.length(Media.seconds(of: art)) : "3D").monospacedDigit() }
             }
             .font(.system(size: small ? 9 : 11, weight: .semibold)).foregroundStyle(.white)
-            .padding(.horizontal, small ? 5 : 8).padding(.vertical, small ? 3 : 3)
-            .background(.black.opacity(0.6), in: Capsule()).padding(small ? 5 : 8)
+            .padding(.horizontal, small ? 5 : 8).padding(.vertical, 3)
+            .background(.black.opacity(0.6), in: Capsule()).padding(padded ? (small ? 5 : 8) : 0)
         }
     }
 

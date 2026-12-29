@@ -3,15 +3,34 @@ import SwiftUI
 
 /// The web view: where the dots are, what is lit up, and what a click does.
 extension AppModel {
-    /// Lays the dots out again when the shape of the board changed (a dot or line came or went). Not for a new status or title.
+    /// Unified structural + semantic signature of the board graph so all graph caches invalidate together.
+    func computeGraphSignature(_ g: BoardGraph) -> Int {
+        var hasher = Hasher()
+        for n in g.nodes {
+            hasher.combine(n.id)
+            hasher.combine(n.kind)
+            hasher.combine(n.status)
+            hasher.combine(n.topic)
+            hasher.combine(n.title)
+            hasher.combine(n.round)
+        }
+        for e in g.edges {
+            hasher.combine(e.from)
+            hasher.combine(e.to)
+            hasher.combine(e.kind)
+            hasher.combine(e.label)
+        }
+        return hasher.finalize()
+    }
+
+    var currentGraphSignature: Int { computeGraphSignature(graph) }
+
+    /// Lays the dots out again when the board graph changes.
     func arrangeGraph() {
         var sizes: [String: Int] = [:]
         for e in graph.edges where e.kind == .madeIn { sizes[e.from, default: 0] += 1 }
         graphRoundSize = sizes
-        var hasher = Hasher()
-        for n in graph.nodes { hasher.combine(n.id) }
-        for e in graph.edges { hasher.combine(e.from); hasher.combine(e.to); hasher.combine(e.kind) }
-        let signature = hasher.finalize()
+        let signature = currentGraphSignature
         guard signature != graphSignature || (graphPositions.isEmpty && !graph.nodes.isEmpty) else { return }
         graphSignature = signature
         graphLayoutNumber += 1
@@ -20,6 +39,7 @@ extension AppModel {
         Task {
             let layout = await Task.detached(priority: .userInitiated) { ConstellationLayout.compute(g) }.value
             guard mine == graphLayoutNumber else { return }
+            constellationCache = (signature, layout)
             graphPositions = layout.positions.mapValues { CGPoint(x: $0.x / GraphLayout.worldScale, y: $0.y / GraphLayout.worldScale) }
             arranging = false
             if graphView == nil || graphPositions.isEmpty { fitGraph() }
@@ -29,11 +49,17 @@ extension AppModel {
 
     /// Cached constellation geometry (orbits, cluster membership, starburst spokes) for the current board graph.
     var constellation: ConstellationLayout {
-        ConstellationLayout.compute(graph)
+        let sig = currentGraphSignature
+        if let cached = constellationCache, cached.signature == sig { return cached.layout }
+        let layout = ConstellationLayout.compute(graph)
+        constellationCache = (sig, layout)
+        return layout
     }
 
     /// IDs of items referenced by any active "Needs You" record so the constellation can draw a subtle pulse halo.
     var graphNeedIDs: Set<String> {
+        let key = needs.map { "\($0.id):\($0.rev)" }
+        if let cached = graphNeedIDsCache, cached.key == key { return cached.ids }
         var ids = Set<String>()
         for n in needs {
             ids.insert(n.id)
@@ -42,6 +68,7 @@ extension AppModel {
             for ref in n["art"]?.arrayValue?.compactMap(\.stringValue) ?? [] { ids.insert(ref) }
             for ref in n["options"]?.arrayValue?.compactMap({ $0.objectValue?["art"]?.stringValue }) ?? [] { ids.insert(ref) }
         }
+        graphNeedIDsCache = (key, ids)
         return ids
     }
 

@@ -302,6 +302,7 @@ private struct LinkForm: View {
         }
         .padding(7).frame(width: 216)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(.primary.opacity(0.12), lineWidth: 1))
         .shadow(color: .black.opacity(0.28), radius: 16, y: 6)
         .onAppear { typing = true }
     }
@@ -348,7 +349,7 @@ private struct NoteFace<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text("Note").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+            Text("Note").font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary)
             content()
             Spacer(minLength: 0)
         }
@@ -411,7 +412,8 @@ private struct NoteEditor: View {
 
     var body: some View {
         let text = Binding(get: { model.noteDraft?.text ?? "" }, set: { model.noteDraft?.text = $0 })
-        NoteFace(selected: true) {
+        let tint = model.noteDraft.flatMap { model.cards[$0.id]?.tint }.flatMap(NoteTint.init(rawValue:)) ?? .warm
+        NoteFace(selected: true, tint: tint) {
             TextField("Write a note", text: text, selection: $cursor, axis: .vertical)
                 .textFieldStyle(.plain).font(.system(size: 13, weight: .semibold)).lineLimit(1...4)
                 .focused($typing)

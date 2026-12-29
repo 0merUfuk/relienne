@@ -104,9 +104,36 @@ public struct Library: Sendable {
         return ordered.map { ($0, decidedCounts[$0] ?? 0) }
     }
 
+    /// Questions open at least this many full days are flagged as stale.
+    public static let staleNeedDays = 3
+
     /// What sessions are waiting on you for, oldest first: the longest wait is on top.
     public func needs() -> [Record] {
         live.filter { $0.type == .need }.sorted { ($0["created"]?.stringValue ?? "", $0.id) < ($1["created"]?.stringValue ?? "", $1.id) }
+    }
+
+    /// How many full days an item has been open, from its `created` timestamp.
+    public static func ageDays(of item: Record, now: Date = Date()) -> Int? {
+        guard let raw = item["created"]?.stringValue, let created = parseISO8601(raw) else { return nil }
+        return max(0, Int(now.timeIntervalSince(created) / 86_400))
+    }
+
+    public static func isStaleNeed(_ need: Record, now: Date = Date()) -> Bool {
+        guard need.type == .need, !need.isArchived, let days = ageDays(of: need, now: now) else { return false }
+        return days >= staleNeedDays
+    }
+
+    public func staleNeeds(now: Date = Date()) -> [Record] {
+        needs().filter { Self.isStaleNeed($0, now: now) }
+    }
+
+    public static func parseISO8601(_ raw: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = withFraction.date(from: raw) { return d }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: raw)
     }
 
     public func count(_ status: Status) -> Int { decided().filter { $0.status == status }.count }

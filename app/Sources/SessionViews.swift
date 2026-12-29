@@ -1,33 +1,65 @@
 import BoardCore
+import BoardImport
 import SwiftUI
 
 /// One thing a session is waiting on you for.
 private struct NeedCard: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.undoManager) private var undo
     let need: Record
+
+    private var ageDays: Int? { Library.ageDays(of: need) }
+    private var isStale: Bool { Library.isStaleNeed(need) }
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
-            Image(systemName: "exclamationmark.circle.fill").font(.system(size: 28)).foregroundStyle(Theme.accent)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("NEEDS YOU").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accentText)
-                Text(need.title).font(.system(size: 17, weight: .bold)).lineLimit(2)
-                Text([need["text"]?.stringValue, need["askedBy"]?.stringValue.map { "from \($0)" }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(3)
-            }
-            Spacer(minLength: 8)
-            if AppModel.webLink(need) != nil {
-                Button("Open Page") { model.selection = need.id; model.openPage() }.buttonStyle(.borderedProminent)
-            }
-            Button("Done") { model.resolve(need, undo: undo) }.help("You've dealt with this. ⌘Z brings it back.")
+            icon
+            copy.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            actions.layoutPriority(1)
         }
         .padding(16)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .shadow(color: .black.opacity(0.10), radius: 7, y: 3)
         .overlay { if model.selection == need.id { RoundedRectangle(cornerRadius: 14).stroke(Theme.accent, lineWidth: 2).padding(-3) } }
+        .overlay {
+            if isStale && model.selection != need.id {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.accent.opacity(0.42), lineWidth: 1)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { model.selection = need.id }
+    }
+
+    private var icon: some View {
+        Image(systemName: isStale ? "clock.badge.exclamationmark.fill" : "exclamationmark.circle.fill")
+            .font(.system(size: 28)).foregroundStyle(Theme.accent)
+    }
+
+    private var copy: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("NEEDS YOU").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accentText).fixedSize()
+                if let days = ageDays {
+                    Text(isStale ? "OPEN \(days)D · STALE" : (days == 0 ? "TODAY" : "OPEN \(days)D"))
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(isStale ? Theme.accentText : Color.secondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background((isStale ? Theme.accent : Color.primary).opacity(isStale ? 0.16 : 0.08), in: Capsule())
+                        .fixedSize()
+                }
+            }
+            Text(need.title).font(.system(size: 17, weight: .bold)).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            Text([need["text"]?.stringValue, need["askedBy"]?.stringValue.map { "from \($0)" }].compactMap { $0 }.joined(separator: " · "))
+                .font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minWidth: 160, alignment: .leading)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if AppModel.webLink(need) != nil {
+            Button("Open Page") { model.selection = need.id; model.openPage() }.buttonStyle(.borderedProminent).fixedSize()
+        }
+        Button("Resolve…") { model.selection = need.id; model.resolveRequest = need }
+            .fixedSize().help("Answer this question (optionally record a decision) or mark it no longer needed.")
     }
 }
 
@@ -38,6 +70,10 @@ struct NeedsBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.newDecisions != nil { NewDecisionsCard() }
+            if !model.staleNeeds.isEmpty {
+                Label("\(model.staleNeeds.count) open question\(model.staleNeeds.count == 1 ? "" : "s") waiting more than \(Library.staleNeedDays) days", systemImage: "clock.badge.exclamationmark")
+                    .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Theme.accentText)
+            }
             ForEach(model.needs.prefix(2), id: \.id) { NeedCard(need: $0) }
             if model.needs.count > 2 {
                 Button("\(model.needs.count - 2) more in Needs You") { model.sidebar = .needsYou }.buttonStyle(.borderless)
@@ -56,11 +92,155 @@ struct NeedsList: View {
                                    description: Text("When a session is waiting on you, it shows up here."))
         } else {
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let status = model.lastSyncStatus, status.isStale() || (status.pending?.models ?? 0) > 0 {
+                        syncNotice(status)
+                    }
+                    if !model.staleNeeds.isEmpty {
+                        Label("\(model.staleNeeds.count) open question\(model.staleNeeds.count == 1 ? "" : "s") waiting more than \(Library.staleNeedDays) days", systemImage: "clock.badge.exclamationmark")
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accentText)
+                    }
                     if model.newDecisions != nil { NewDecisionsCard() }
                     ForEach(model.needs, id: \.id) { NeedCard(need: $0) }
                 }.padding(24)
             }
+        }
+    }
+
+    private func syncNotice(_ status: SyncStatus) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.secondary)
+            Text("Last synced \(status.ageLabel())" + ((status.pending?.models ?? 0) > 0 ? " · \(status.pending!.models) 3D model\(status.pending!.models == 1 ? "" : "s") still waiting" : ""))
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            Spacer()
+        }
+    }
+}
+
+/// Closing a question requires an answer (optionally recorded as a decision) or a reason it's no longer needed.
+struct ResolveNeedSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.undoManager) private var undo
+    let need: Record
+
+    @State private var mode = 0
+    @State private var answer = ""
+    @State private var reason = ""
+    @State private var recordDecision = false
+    @State private var decisionTitle = ""
+    @State private var decisionStatus: Status = .chosen
+    @State private var decisionTopic = "Other"
+    @FocusState private var focused: Bool
+
+    private var canSubmit: Bool {
+        if mode == 0 {
+            let hasAnswer = !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hasTitle = !recordDecision || !decisionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return hasAnswer && hasTitle
+        }
+        return !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text("Resolve question").font(.system(size: 17, weight: .bold))
+                    if let days = Library.ageDays(of: need), days >= Library.staleNeedDays {
+                        Text("Open \(days)d · stale")
+                            .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Theme.accentText)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Theme.accent.opacity(0.16), in: Capsule())
+                    }
+                }
+                Text(need.title).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(3)
+            }
+
+            Picker("Resolution", selection: $mode) {
+                Text("Answered").tag(0)
+                Text("No longer needed").tag(1)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+
+            if mode == 0 {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Your answer").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                    TextField("Write the answer so it isn't lost", text: $answer, axis: .vertical)
+                        .textFieldStyle(.roundedBorder).lineLimit(2...5).focused($focused)
+                }
+
+                Toggle("Record this answer as a decision", isOn: $recordDecision)
+                    .font(.system(size: 13, weight: .medium))
+
+                if recordDecision {
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Decision title").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                            TextField("Short name for the decision", text: $decisionTitle).textFieldStyle(.roundedBorder)
+                        }
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Status").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                                Picker("Status", selection: $decisionStatus) {
+                                    Text("Chosen").tag(Status.chosen)
+                                    Text("Locked").tag(Status.locked)
+                                    Text("Candidate").tag(Status.candidate)
+                                }.labelsHidden().fixedSize()
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Topic").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                                Picker("Topic", selection: $decisionTopic) {
+                                    ForEach(Library.topicOrder, id: \.self) { Text($0).tag($0) }
+                                }.labelsHidden().fixedSize()
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        Text("Your answer above is saved as your exact words on the decision.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    .padding(12)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Why is this no longer needed?").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                    TextField("e.g. Replaced by the new winter plan", text: $reason, axis: .vertical)
+                        .textFieldStyle(.roundedBorder).lineLimit(2...5).focused($focused)
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("Cancel") { model.resolveRequest = nil }.keyboardShortcut(.cancelAction)
+                Button(mode == 0 ? (recordDecision ? "Save & Record Decision" : "Save Answer") : "Mark Not Needed") { submit() }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!canSubmit)
+            }.padding(.top, 4)
+        }
+        .padding(22)
+        .frame(width: 480)
+        .onAppear {
+            decisionTitle = need.title.trimmingCharacters(in: CharacterSet(charactersIn: "? ").union(.whitespacesAndNewlines))
+            decisionTopic = need.topic ?? "Other"
+            focused = true
+        }
+    }
+
+    private func submit() {
+        let trimmedAnswer = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        if mode == 0 {
+            let spec: NeedDecisionSpec? = recordDecision
+                ? NeedDecisionSpec(
+                    title: decisionTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+                    status: decisionStatus,
+                    topic: decisionTopic,
+                    page: need["page"]?.stringValue,
+                    ownerSaid: decisionStatus == .candidate ? nil : trimmedAnswer
+                )
+                : nil
+            model.resolve(need, resolution: .answered(trimmedAnswer), decision: spec, undo: model.canvasUndo ?? undo)
+        } else {
+            model.resolve(need, resolution: .notNeeded(trimmedReason), decision: nil, undo: model.canvasUndo ?? undo)
         }
     }
 }
@@ -87,6 +267,7 @@ struct NoticeBar: View {
                 Button { model.notice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(.secondary).help("Dismiss").accessibilityLabel("Dismiss")
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(Theme.wall.opacity(0.84), in: Capsule())
             .glassEffect(.regular, in: Capsule())
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
@@ -184,19 +365,44 @@ struct NewDecisionsCard: View {
 
     var body: some View {
         let count = model.newDecisions?.decisions.count ?? 0
-        HStack(alignment: .center, spacing: 16) {
-            Image(systemName: "text.badge.checkmark").font(.system(size: 26)).foregroundStyle(Theme.accent)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("NEEDS YOU").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accentText)
-                Text("\(count) new decision\(count == 1 ? "" : "s") in your game files").font(.system(size: 17, weight: .bold))
-                Text("Written in round notes and logs since you last looked. Nothing is recorded until you say.")
-                    .font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(2)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 16) {
+                icon
+                copy(count: count)
+                Spacer(minLength: 8)
+                reviewButton
             }
-            Spacer(minLength: 8)
-            Button("Review") { model.reviewingDecisions = true }.buttonStyle(.borderedProminent)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 12) {
+                    icon
+                    copy(count: count)
+                }
+                HStack {
+                    Spacer()
+                    reviewButton
+                }
+            }
         }
         .padding(16)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .shadow(color: .black.opacity(0.10), radius: 7, y: 3)
+    }
+
+    private var icon: some View {
+        Image(systemName: "text.badge.checkmark").font(.system(size: 26)).foregroundStyle(Theme.accent)
+    }
+
+    private func copy(count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("NEEDS YOU").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accentText).fixedSize()
+            Text("\(count) new decision\(count == 1 ? "" : "s") in your game files").font(.system(size: 17, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+            Text("Written in round notes and logs since you last looked. Nothing is recorded until you say.")
+                .font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minWidth: 160, alignment: .leading)
+    }
+
+    private var reviewButton: some View {
+        Button("Review") { model.reviewingDecisions = true }.buttonStyle(.borderedProminent).fixedSize()
     }
 }

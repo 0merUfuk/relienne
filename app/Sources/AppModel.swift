@@ -86,6 +86,8 @@ final class AppModel {
     var graphLook: GraphLook = .auto { didSet { if graphLook != oldValue { aroundOverride = nil } } }
     /// Pan and zoom the owner did inside Around it. Cleared whenever the middle thing changes.
     var aroundOverride: CanvasView?
+    @ObservationIgnored var constellationCache: (signature: Int, layout: ConstellationLayout)?
+    @ObservationIgnored var graphNeedIDsCache: (key: [String], ids: Set<String>)?
     @ObservationIgnored var aroundCache: (key: String, layout: AroundLayout?)?
     @ObservationIgnored var outlineCache: (key: String, layout: OutlineLayout?)?
     var arranging = false
@@ -190,6 +192,7 @@ final class AppModel {
     var lockRequest: Record?
     var unlockRequest: UnlockRequest?
     var replaceRequest: Record?
+    var resolveRequest: Record?
     /// How many files are being dragged over the window; zero when none are.
     var dropCount = 0
 
@@ -209,6 +212,7 @@ final class AppModel {
     /// Decisions found in the game files that the owner hasn't looked at.
     var newDecisions: ImportPlan?
     var reviewingDecisions = false
+    var lastSyncStatus: SyncStatus?
     @ObservationIgnored var syncing = false
     @ObservationIgnored var syncAgain = false
     @ObservationIgnored var folderWatcher: BoardWatcher?
@@ -268,6 +272,7 @@ final class AppModel {
                 showInspector = view.showInspector
             }
             seenEntries = nil; fresh = []; notice = nil
+            constellationCache = nil; graphNeedIDsCache = nil; aroundCache = nil; outlineCache = nil; graphSignature = 0
             watcher?.stop()
             looks = [:]
             watcher = BoardWatcher([board]) { [weak self] in self?.reload() }
@@ -301,6 +306,7 @@ final class AppModel {
             guard let result else { errorMessage = "The board couldn't be read."; return }
             let first = library.all.isEmpty
             (library, activity, moved, undoable, graph, purposes) = result
+            lastSyncStatus = Sync.status(ws)
             arrangeGraph()
             loadCanvases()
             attention()

@@ -1,11 +1,21 @@
 import BoardCore
+import BoardImport
 import Foundation
 
 extension Context {
     static func line(_ r: Record) -> String {
         let status = r.status.map { " [\($0.rawValue)]" } ?? ""
+        var needTag = ""
+        if r.type == .need {
+            if r.isArchived {
+                if r["answer"]?.stringValue != nil { needTag = " [answered]" }
+                else if r["notNeeded"]?.stringValue != nil { needTag = " [not needed]" }
+            } else if let days = Library.ageDays(of: r) {
+                needTag = days >= Library.staleNeedDays ? " [open \(days)d — stale]" : (days > 0 ? " [open \(days)d]" : "")
+            }
+        }
         let extra = [r.topic, r["iteration"]?.stringValue].compactMap { $0 }.joined(separator: ", ")
-        return "\(r.id)  rev \(r.rev)  \(r.type?.rawValue ?? "?")\(status)  \(r.title.replacingOccurrences(of: "\n", with: " "))\(extra.isEmpty ? "" : "  (\(extra))")\(r.isArchived ? "  (put away)" : "")"
+        return "\(r.id)  rev \(r.rev)  \(r.type?.rawValue ?? "?")\(status)\(needTag)  \(r.title.replacingOccurrences(of: "\n", with: " "))\(extra.isEmpty ? "" : "  (\(extra))")\(r.isArchived ? "  (put away)" : "")"
     }
 
     func find(_ a: Arguments) throws -> CommandResult {
@@ -14,13 +24,205 @@ extension Context {
         if let t = a["type"] { guard let type = ItemType(rawValue: t) else { throw Failure.usage("--type is one of \(ItemType.allCases.map(\.rawValue).joined(separator: ", "))") }; q.type = type }
         if let s = a["status"] { guard let status = Status(rawValue: s) else { throw Failure.usage("--status is one of \(Status.allCases.map(\.rawValue).joined(separator: ", "))") }; q.status = status }
         let limit = Int(try a.number("limit") ?? 50)
-        var found = try workspace(a).find(q)
+        let ws = try workspace(a)
+        let allItems = try ws.find(Query(includeArchived: true))
+        let searchWords = q.text.map(Search.words) ?? []
+        var found = allItems.filter { r in
+            if !q.includeArchived && r.isArchived { return false }
+            if let t = q.type, r.type != t { return false }
+            if let t = q.topic, r.topic?.caseInsensitiveCompare(t) != .orderedSame { return false }
+            if let s = q.status, r.status != s { return false }
+            if !searchWords.isEmpty && !Search.matches(r, searchWords) { return false }
+            return true
+        }
         if let iteration = a["iter"] { found = found.filter { $0["iteration"]?.stringValue == iteration } }
         let shown = Array(found.prefix(max(limit, 0)))
-        if a.has("json") { return CommandResult(output: Command.json(["total": .int(found.count), "items": .array(shown.map { .object($0.fields) })])) }
+
+        let openNeeds = allItems.filter { !$0.isArchived && $0.type == .need }
+        let staleNeeds = openNeeds.filter { Library.isStaleNeed($0) }
+        let syncInfo = Sync.status(ws)
+        let pendingMatches = Self.matchingPendingDecisions(syncInfo.pending, words: searchWords, topic: q.topic)
+
+        if a.has("json") {
+            var out: Fields = [
+                "total": .int(found.count),
+                "items": .array(shown.map { .object($0.fields) }),
+                "sync": .object(Self.syncJSON(syncInfo)),
+                "openNeeds": .int(openNeeds.count),
+                "staleNeeds": .int(staleNeeds.count),
+            ]
+            if !pendingMatches.isEmpty {
+                out["pendingMatches"] = .array(pendingMatches.map { d in
+                    var o: Fields = ["id": .string(d.id), "title": .string(d.title), "status": .string(d.status), "topic": .string(d.topic), "sourceFile": .string(d.sourceFile)]
+                    if let date = d.date { o["date"] = .string(date) }
+                    if let doubt = d.doubt { o["doubt"] = .string(doubt) }
+                    return .object(o)
+                })
+            }
+            return CommandResult(output: Command.json(out))
+        }
+
         var lines = shown.map(Self.line)
-        if found.count > shown.count { lines.append("… \(found.count - shown.count) more (use --limit)") }
-        return CommandResult(output: found.isEmpty ? "nothing matches" : lines.joined(separator: "\n"))
+        if found.isEmpty { lines.append("nothing matches") }
+        else if found.count > shown.count { lines.append("… \(found.count - shown.count) more (use --limit)") }
+        if !pendingMatches.isEmpty {
+            lines.append("not on board yet (waiting for owner review):")
+            for d in pendingMatches {
+                let meta = [d.date, d.sourceFile].compactMap { $0 }.joined(separator: ", ")
+                lines.append("  [waiting] \(d.title) (\(meta))")
+            }
+        }
+        lines.append(Self.syncLine(syncInfo, openNeeds: openNeeds.count, staleNeeds: staleNeeds.count))
+        return CommandResult(output: lines.joined(separator: "\n"))
+    }
+
+    static func matchingPendingDecisions(_ pending: PendingSummary?, words: [String], topic: String?) -> [PendingDecision] {
+        guard !words.isEmpty, let items = pending?.decisionItems, !items.isEmpty else { return [] }
+        return Array(items.filter { d in
+            if let topic, d.topic.caseInsensitiveCompare(topic) != .orderedSame { return false }
+            let hay = [d.title, d.topic, d.sourceFile, d.date ?? ""].joined(separator: " ")
+            return words.allSatisfy { hay.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }.prefix(5))
+    }
+
+    static func syncJSON(_ info: SyncStatus) -> Fields {
+        var o: Fields = ["stale": .bool(info.isStale())]
+        if let iso = info.lastSyncedISO { o["lastSyncedAt"] = .string(iso) }
+        if let days = info.ageDays() { o["ageDays"] = .int(days) }
+        if let p = info.pending {
+            o["waiting"] = .object([
+                "pictures": .int(p.pictures),
+                "videos": .int(p.videos),
+                "models": .int(p.models),
+                "rounds": .int(p.rounds),
+                "decisions": .int(p.decisions),
+                "waitingFiles": .int(p.waitingFiles),
+            ])
+        } else {
+            o["waiting"] = .null
+        }
+        return o
+    }
+
+    static func syncLine(_ info: SyncStatus, openNeeds: Int, staleNeeds: Int) -> String {
+        var parts: [String] = []
+        if let p = info.pending {
+            var waiting: [String] = []
+            if p.pictures > 0 { waiting.append("\(p.pictures) picture\(p.pictures == 1 ? "" : "s")") }
+            if p.videos > 0 { waiting.append("\(p.videos) video\(p.videos == 1 ? "" : "s")") }
+            if p.models > 0 { waiting.append("\(p.models) 3D model\(p.models == 1 ? "" : "s")") }
+            if p.rounds > 0 { waiting.append("\(p.rounds) round\(p.rounds == 1 ? "" : "s")") }
+            if p.waitingFiles > 0 { waiting.append("\(p.waitingFiles) file\(p.waitingFiles == 1 ? "" : "s") still writing") }
+            if !waiting.isEmpty { parts.append(waiting.joined(separator: ", ") + " waiting") }
+            if p.decisions > 0 { parts.append("\(p.decisions) decision\(p.decisions == 1 ? "" : "s") waiting for the owner") }
+        } else {
+            parts.append("run `canvas sync` to check for new files and waiting decisions")
+        }
+        if staleNeeds > 0 {
+            parts.append("\(staleNeeds) of \(openNeeds) open question\(openNeeds == 1 ? "" : "s") waiting >\(Library.staleNeedDays)d")
+        }
+        let head = "sync: last synced \(info.ageLabel())"
+        return parts.isEmpty ? head : "\(head) — \(parts.joined(separator: "; "))"
+    }
+
+    func status(_ a: Arguments) throws -> CommandResult {
+        try a.allow(["short"], words: 0...0, "status [--short]")
+        let ws = try workspace(a)
+        let info = Sync.status(ws)
+        let openNeeds = try ws.find(Query(type: .need))
+        let staleNeeds = openNeeds.filter { Library.isStaleNeed($0) }
+        if a.has("json") {
+            return CommandResult(output: Command.json([
+                "sync": .object(Self.syncJSON(info)),
+                "openNeeds": .int(openNeeds.count),
+                "staleNeeds": .int(staleNeeds.count),
+                "staleNeedIds": .array(staleNeeds.map { .string($0.id) }),
+            ]))
+        }
+        if a.has("short") {
+            var bits: [String] = ["synced \(info.ageLabel())"]
+            if let p = info.pending {
+                let items = p.pictures + p.videos + p.models + p.rounds
+                if items > 0 { bits.append("\(items) item\(items == 1 ? "" : "s") waiting") }
+                if p.decisions > 0 { bits.append("\(p.decisions) decision\(p.decisions == 1 ? "" : "s") waiting") }
+            } else {
+                bits.append("run canvas sync")
+            }
+            if staleNeeds.count > 0 { bits.append("\(staleNeeds.count) stale question\(staleNeeds.count == 1 ? "" : "s")") }
+            return CommandResult(output: "\(Product.name): " + bits.joined(separator: ", "))
+        }
+        var lines = [Self.syncLine(info, openNeeds: openNeeds.count, staleNeeds: staleNeeds.count)]
+        if !staleNeeds.isEmpty {
+            lines.append("stale open questions:")
+            for n in staleNeeds { lines.append("  \(Self.line(n))") }
+        }
+        return CommandResult(output: lines.joined(separator: "\n"))
+    }
+
+    func export(_ a: Arguments) throws -> CommandResult {
+        let shape = "export decisions [--format markdown|json] [--since YYYY-MM-DD] [--status locked|chosen|candidate|superseded]"
+        try a.allow(["format", "since", "status"], words: 1...1, shape)
+        guard a.words[0] == "decisions" else { throw Failure.usage("usage: canvas \(shape)") }
+        let format = a.has("json") ? "json" : (a["format"] ?? "markdown").lowercased()
+        guard format == "markdown" || format == "json" else { throw Failure.usage("--format is markdown or json. Usage: canvas \(shape)") }
+        let since = a["since"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let since, !since.isEmpty, since.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil {
+            throw Failure.usage("--since needs YYYY-MM-DD, not \"\(since)\"")
+        }
+        var statusFilter: Status?
+        if let s = a["status"] {
+            guard let parsed = Status(rawValue: s) else { throw Failure.usage("--status is one of \(Status.allCases.map(\.rawValue).joined(separator: ", "))") }
+            statusFilter = parsed
+        }
+        let ws = try workspace(a)
+        let game = try ws.settings().game
+        let info = Sync.status(ws)
+        let allItems = try ws.find(Query(includeArchived: true))
+        let lib = Library(allItems)
+        let decisions = allItems.filter { r in
+            guard !r.isArchived, r.type == .decision else { return false }
+            if let statusFilter, r.status != statusFilter { return false }
+            if let since, !since.isEmpty, lib.day(r) < since { return false }
+            return true
+        }.sorted { a, b in
+            let (da, db) = (lib.day(a), lib.day(b))
+            if da != db { return da > db }
+            return a.title.localizedStandardCompare(b.title) == .orderedAscending
+        }
+        if format == "json" {
+            return CommandResult(output: Command.json([
+                "game": .string(game),
+                "total": .int(decisions.count),
+                "sync": .object(Self.syncJSON(info)),
+                "decisions": .array(decisions.map { .object($0.fields) }),
+            ]))
+        }
+        var lines: [String] = [
+            "# Decisions — \(game)",
+            "",
+            "Generated from \(Product.name) (`canvas export decisions`). Edit on the board, not here.",
+            "Last synced: \(info.ageLabel()) · \(decisions.count) decision\(decisions.count == 1 ? "" : "s")",
+            "",
+        ]
+        if decisions.isEmpty {
+            lines.append("No matching decisions.")
+        } else {
+            for d in decisions {
+                let status = d.status?.rawValue ?? "candidate"
+                let day = lib.day(d)
+                var meta: [String] = [status]
+                if !day.isEmpty { meta.append(day) }
+                if let topic = d.topic { meta.append(topic) }
+                if let iter = d["iteration"]?.stringValue { meta.append(iter) }
+                meta.append(d.id)
+                var bullet = "- **\(d.title)** (\(meta.joined(separator: ", ")))"
+                if let quote = d["quote"]?.stringValue, !quote.isEmpty { bullet += " — \"\(quote)\"" }
+                if let page = d["page"]?.stringValue, !page.isEmpty { bullet += " · \(page)" }
+                if let fromNeed = d["fromNeed"]?.stringValue, !fromNeed.isEmpty { bullet += " · from `\(fromNeed)`" }
+                lines.append(bullet)
+            }
+        }
+        return CommandResult(output: lines.joined(separator: "\n"))
     }
 
     func get(_ a: Arguments) throws -> CommandResult {
@@ -36,7 +238,7 @@ extension Context {
             return CommandResult(output: Command.json(["item": .object(item.fields), "onCanvases": .array(on.map { .string($0) }), "connections": .array(connections.map { .object($0) })]))
         }
         var lines = [Self.line(item)]
-        for key in ["text", "quote", "page", "date", "decidedOn"] { if let v = item[key]?.stringValue { lines.append("  \(key): \(v)") } }
+        for key in ["text", "quote", "page", "date", "decidedOn", "answer", "notNeeded", "decisionId", "fromNeed"] { if let v = item[key]?.stringValue { lines.append("  \(key): \(v)") } }
         if let art = item["art"]?.arrayValue?.compactMap(\.stringValue), !art.isEmpty { lines.append("  pictures: \(art.joined(separator: ", "))") }
         if let file = item["files"]?.arrayValue?.first?.objectValue {
             let where_ = switch ws.original(of: item) { case .original(let u): u.path; case .kept(let u): "\(u.path) (protected copy)"; case .missing: "original not found" }

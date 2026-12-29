@@ -4,6 +4,9 @@ import SwiftUI
 
 struct InspectorView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("appearance") private var appearance = "system"
+
+    private var resolvedScheme: ColorScheme? { AppHost.colorScheme(for: appearance) }
 
     var body: some View {
         @Bindable var model = model
@@ -16,11 +19,27 @@ struct InspectorView: View {
                     else if model.kind == .canvas && model.marked.count > 1 { GroupInfo() }
                     else if model.kind == .canvas && model.selected == nil && model.board != nil { CanvasInfo() }
                     else if let record = model.selected { Info(record: record).id(record.id) }
-                    else { Text("Select something to see where it came from.").font(.system(size: 12.5)).foregroundStyle(.secondary) }
+                    else {
+                        Text("Select something to see where it came from.")
+                            .font(.system(size: 12.5)).foregroundStyle(.secondary).padding(.top, 8)
+                    }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(ForceColorScheme(scheme: resolvedScheme))
             }
+        }
+        .modifier(ForceColorScheme(scheme: resolvedScheme))
+    }
+}
+
+private struct ForceColorScheme: ViewModifier {
+    let scheme: ColorScheme?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let scheme {
+            content.preferredColorScheme(scheme).environment(\.colorScheme, scheme)
+        } else {
+            content
         }
     }
 }
@@ -57,7 +76,16 @@ private struct Info: View {
             if record.type == .art { VersionStrip(art: record) }
             Text(record.title).font(.system(size: 20, weight: .bold)).padding(.top, 14).textSelection(.enabled)
             if record.type == .need {
-                Text("\(record["askedBy"]?.stringValue ?? "A session") is waiting on you").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accentText).padding(.top, 6)
+                HStack(spacing: 8) {
+                    Text("\(record["askedBy"]?.stringValue ?? "A session") is waiting on you").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Theme.accentText)
+                    if let days = Library.ageDays(of: record), !record.isArchived {
+                        Text(days >= Library.staleNeedDays ? "Open \(days)d · stale" : (days == 0 ? "Today" : "Open \(days)d"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(days >= Library.staleNeedDays ? Theme.accentText : Color.secondary)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background((days >= Library.staleNeedDays ? Theme.accent : Color.primary).opacity(0.12), in: Capsule())
+                    }
+                }.padding(.top, 6)
             } else if record.type == .art || record.type == .decision { StatusMenu(record: record).padding(.top, 6) }
             if let quote = record["quote"]?.stringValue {
                 Text("“\(quote)”").font(.system(size: 14)).padding(.top, 12).textSelection(.enabled)
@@ -68,8 +96,8 @@ private struct Info: View {
                 let rows = facts(pictures)
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(row.0).foregroundStyle(.secondary)
-                        Spacer()
+                        Text(row.0).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
                         Text(row.1).fontWeight(.medium).multilineTextAlignment(.trailing).textSelection(.enabled)
                     }.font(.system(size: 12.5).monospacedDigit()).padding(.vertical, 8)
                     if i < rows.count - 1 { Divider() }
@@ -88,6 +116,14 @@ private struct Info: View {
             ConnectionList(record: record)
 
             if let text = record["text"]?.stringValue, record.type != .iteration { note(record.type == .note ? "Note" : "Notes", text) }
+            if let answer = record["answer"]?.stringValue { note("Answer", answer) }
+            if let reason = record["notNeeded"]?.stringValue { note("No longer needed", reason) }
+            if let decisionID = record["decisionId"]?.stringValue, model.library.all[decisionID] != nil {
+                Button("Open Decision →") { model.selection = decisionID }.controlSize(.small).padding(.top, 8)
+            }
+            if let needID = record["fromNeed"]?.stringValue, let origin = model.library.all[needID] {
+                note("Answered question", origin.title)
+            }
             if let round = roundID, record.type != .note && record.type != .need {
                 RoundAbout(round: round, summary: record.type == .iteration ? record["text"]?.stringValue : nil,
                            hasOwnPage: AppModel.webLink(record) != nil, dated: record["date"] != nil).id(round)
@@ -172,9 +208,15 @@ private struct RoundAbout: View {
                         Text(row.1).font(.system(size: 12)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }.padding(.bottom, 6)
                 }
-                HStack(spacing: 8) {
-                    if let page = d.page, !hasOwnPage { Button("Comparison Page ↗") { NSWorkspace.shared.open(page) }.fixedSize() }
-                    Button("Open Folder") { NSWorkspace.shared.activateFileViewerSelecting([d.folder]) }.fixedSize()
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        if let page = d.page, !hasOwnPage { Button("Comparison Page ↗") { NSWorkspace.shared.open(page) }.fixedSize() }
+                        Button("Open Folder") { NSWorkspace.shared.activateFileViewerSelecting([d.folder]) }.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let page = d.page, !hasOwnPage { Button("Comparison Page ↗") { NSWorkspace.shared.open(page) }.fixedSize() }
+                        Button("Open Folder") { NSWorkspace.shared.activateFileViewerSelecting([d.folder]) }.fixedSize()
+                    }
                 }.controlSize(.small).padding(.top, 2)
                 if let notes = d.notes { long("Notes", notes) }
                 if let prompt = d.prompt { long("Prompt", prompt) }

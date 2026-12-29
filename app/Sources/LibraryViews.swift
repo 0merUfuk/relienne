@@ -330,7 +330,7 @@ struct RoundRow: View {
                 Text(round.title).font(.system(size: 15, weight: .bold)).lineLimit(1)
                 if let text = round["text"]?.stringValue { Text(text).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2) }
                 ViewThatFits(in: .horizontal) {
-                    ForEach([6, 5, 4, 3, 2], id: \.self) { n in strip(shown, count: n) }
+                    ForEach([6, 5, 4, 3, 2, 1], id: \.self) { n in strip(shown, count: n) }
                 }
             }
             Spacer(minLength: 0)
@@ -480,6 +480,8 @@ struct LookAlikeView: View {
             }
             if model.looks[art.id] == nil {
                 ProgressView("Looking through your pictures…").frame(maxWidth: .infinity).padding(.top, 40)
+            } else if near.isEmpty {
+                ContentUnavailableView("No similar pictures found", systemImage: "photo.on.rectangle").padding(.top, 40)
             } else {
                 PictureGrid(groups: near)
             }

@@ -69,6 +69,7 @@ struct ActivityWords {
         case "edit note": "changed the note"
         case "restore note": "brought back the note"
         case "archive": type == "note" ? "removed the note" : type == "need" ? "marked as done:" : "put away"
+        case "resolve need": "resolved"
         case "new canvas": "made the canvas"
         case "rename canvas": "renamed a canvas to"
         case "remove canvas": "removed the canvas"
@@ -89,6 +90,7 @@ struct ActivityWords {
 extension AppModel {
     var words: ActivityWords { ActivityWords(library: library, boards: boards) }
     var needs: [Record] { library.needs() }
+    var staleNeeds: [Record] { library.staleNeeds() }
 
     /// Works out what sessions did since the last look and shows one message about it.
     func noticeSessionChanges() {
@@ -149,19 +151,29 @@ extension AppModel {
         showInspector = true; inspectorTab = 0
     }
 
-    /// You've dealt with it. ⌘Z brings it back.
-    func resolve(_ need: Record, undo: UndoManager?) {
-        guard let ws = workspace, attempt({ _ = try ws.archive(need.id, rev: need.rev, by: .owner) }) else { reload(); return }
-        let entry = (try? ws.activity())?.last { $0.path == "items/\(need.id).json" }?.entry
-        readAgain([need.id])
-        if selection == need.id { deselect() }
-        if let entry, let undo {
-            undo.registerUndo(withTarget: self) { model in
-                MainActor.assumeIsolated {
-                    if model.attempt({ _ = try ws.undo(entry, by: .owner) }) { model.readAgain([need.id]) }
-                }
-            }
-            undo.setActionName("Done")
+    /// Closes a Needs You item with an answer (and optional decision) or a "no longer needed" reason. ⌘Z brings it back.
+    func resolve(_ need: Record, resolution: NeedResolution, decision: NeedDecisionSpec? = nil, undo: UndoManager?) {
+        guard let ws = workspace else { return }
+        var result: NeedResolutionResult?
+        guard attempt({
+            let current = try ws.item(need.id)
+            result = try ws.resolveNeed(need.id, rev: current.rev, resolution: resolution, decision: decision, by: .owner)
+        }), let result else { reload(); return }
+        resolveRequest = nil
+        var written: [(path: String, rev: Int)] = [(path: "items/\(result.need.id).json", rev: result.need.rev)]
+        var reloadIDs = [need.id]
+        if let created = result.decision {
+            written.insert((path: "items/\(created.id).json", rev: created.rev), at: 0)
+            reloadIDs.append(created.id)
+        }
+        rememberChange(written, name: result.decision != nil ? "Resolve & Record Decision" : "Resolve Question", undo: undo ?? canvasUndo)
+        readAgain(reloadIDs)
+        if let created = result.decision {
+            show(Notice(id: "resolved-\(need.id)", title: "Recorded decision “\(created.title)”",
+                        detail: "Answered “\(need.title)”", item: created.id, undo: nil))
+            if selection == need.id { selection = created.id }
+        } else if selection == need.id {
+            deselect()
         }
         reload()
     }

@@ -2,6 +2,8 @@ import BoardCore
 import SwiftUI
 
 struct SettingsTabs: View {
+    @AppStorage("appearance") private var appearance = "system"
+
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") { GeneralSettings() }
@@ -9,6 +11,7 @@ struct SettingsTabs: View {
             Tab("Agents", systemImage: "terminal") { AgentSettings() }
         }
         .tint(Theme.accent)
+        .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
     }
 }
 

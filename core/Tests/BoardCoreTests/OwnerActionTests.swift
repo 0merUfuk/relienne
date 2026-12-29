@@ -58,4 +58,46 @@ import Testing
         let today = Workspace.today()
         #expect(today.count == 10); #expect(today.split(separator: "-").count == 3)
     }
+    @Test func resolvingNeedRecordsAnswerAndOptionalDecisionWithoutOrphans() throws {
+        let f = try Fixture()
+        let need = try f.ws.addItem(.need, title: "Do the eight people look right?", fields: ["askedBy": "lead", "topic": "Characters"], by: main)
+        #expect(throws: CoreError.self) { try f.ws.resolveNeed(need.id, rev: 1, resolution: .answered("  "), by: .owner) }
+        #expect(throws: CoreError.self) { try f.ws.resolveNeed(need.id, rev: 1, resolution: .notNeeded("done"), decision: .init(title: "x"), by: .owner) }
+        #expect(throws: CoreError.self) {
+            try f.ws.resolveNeed(need.id, rev: 1, resolution: .answered("Yes"), decision: .init(title: "Eight people", status: .chosen), by: main)
+        }
+        // Stale revision must fail before any decision is created.
+        #expect(throws: CoreError.self) {
+            try f.ws.resolveNeed(need.id, rev: 99, resolution: .answered("Yes"), decision: .init(title: "Eight people", status: .chosen, ownerSaid: "Yes"), by: main)
+        }
+        #expect(try f.ws.find(Query(type: .decision)).isEmpty)
+
+        let res = try f.ws.resolveNeed(
+            need.id, rev: 1,
+            resolution: .answered("Yes, look right"),
+            decision: .init(title: "Eight townspeople look", status: .chosen, ownerSaid: "Yes, look right"),
+            by: main
+        )
+        #expect(res.need.isArchived)
+        #expect(res.need["answer"] == "Yes, look right")
+        let d = try #require(res.decision)
+        #expect(res.need["decisionId"]?.stringValue == d.id)
+        #expect(d["fromNeed"]?.stringValue == need.id)
+        #expect(d.status == .chosen)
+        #expect(d["quote"] == "Yes, look right")
+        #expect(d.topic == "Characters")
+        #expect(try f.errors.isEmpty)
+    }
+    @Test func questionsOpenThreeOrMoreDaysAreFlaggedAsStale() throws {
+        let now = try #require(Library.parseISO8601("2026-12-28T12:00:00Z"))
+        let fresh = Record(["id": "n1", "rev": 1, "type": "need", "title": "Fresh", "created": "2026-12-26T18:00:00Z"])
+        let stale = Record(["id": "n2", "rev": 1, "type": "need", "title": "Stale", "created": "2026-12-25T10:00:00Z"])
+        let archived = Record(["id": "n3", "rev": 2, "type": "need", "title": "Done", "created": "2026-12-20T10:00:00Z", "archived": true])
+        #expect(Library.ageDays(of: fresh, now: now) == 1)
+        #expect(!Library.isStaleNeed(fresh, now: now))
+        #expect(Library.ageDays(of: stale, now: now) == 3)
+        #expect(Library.isStaleNeed(stale, now: now))
+        #expect(!Library.isStaleNeed(archived, now: now))
+        #expect(Library([fresh, stale, archived]).staleNeeds(now: now).map(\.id) == ["n2"])
+    }
 }

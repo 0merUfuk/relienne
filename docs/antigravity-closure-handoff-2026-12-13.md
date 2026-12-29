@@ -1,4 +1,9 @@
-# Relienne — Antigravity closure handoff
+# Relienne — Antigravity closure handoff (historical 2026-12-13)
+
+> **Historical note (updated 2026-12-25):** This handoff was prepared on **2026-12-13** before the Dec 24–25 rebrand and folder rename. Paths below such as `/Users/omerufuk/Repositories/game-canvas`, `../game-canvas-agent`, `build/f4-worktree/`, and `Game Canvas.app` are **historical Dec 13 references** superseded by:
+> - **Current repository & companion agent:** `/Users/omerufuk/Repositories/relienne` (`0merUfuk/relienne`, now **public**) and `/Users/omerufuk/Repositories/relienne-agent`.
+> - **Current F6 test app:** `/Users/omerufuk/Repositories/relienne/build/f6/f6-test/Relienne F6.app` (`com.omerufuk.gamecanvas.f6`; `build/f4-worktree/` has been deleted).
+> - **Current closure state (2026-12-25):** R1 (performance caching + 27-file Light/Dark/compact UI audit), R2 (`153/153` Swift tests, `16/16` Python tests, Release `/Applications/Relienne.app` & `~/.local/bin/canvas` install, `ClickCheck` verification), and R3 (F7 wiring & discovery verification across `skyscraper-cleaners`, `-old`, `-visuals`, `game/games/skyscraper-cleaners`, and all 6 worktrees) are complete. See [AGENTS.md](../AGENTS.md), [final-review-2026-12-12.md](final-review-2026-12-12.md), and [mouse-pass.md](mouse-pass.md) for current Dec 25 state and the remaining owner-only physical steps (NC foreground prompt outside fullscreen, Dock badge/silent delivery observation, real-pointer Finder drop & Purpose drag, and F9 acceptance).
 
 Prepared 2026-12-13 for the owner to give to Antigravity agents. This is a work handoff, not proof of completion or permission to contact other sessions. Recheck the repository and current user instructions before acting.
 
@@ -10,23 +15,23 @@ The app is a native macOS SwiftUI app backed by a shared Swift core, a per-game 
 
 ## Read first
 
-1. `/Users/omerufuk/Repositories/game-canvas/AGENTS.md` — owner rules, build/install procedure and current state. User instructions take precedence over stale statements about approvals.
-2. `/Users/omerufuk/Repositories/game-canvas/docs/mouse-pass.md` — full F6 checklist and chronological test evidence.
-3. `/Users/omerufuk/Repositories/game-canvas/docs/final-review-2026-12-12.md` — F1–F9 requirements, verified evidence and open gaps; read alongside the newer December 13 entries in `mouse-pass.md`.
-4. `/Users/omerufuk/Repositories/game-canvas/docs/final-plan.md` and `docs/relienne-guide.md` — approved scope and user guide.
+1. `/Users/omerufuk/Repositories/game-canvas/AGENTS.md` *(historical Dec 13 path; now `/Users/omerufuk/Repositories/relienne/AGENTS.md`)* — owner rules, build/install procedure and current state. User instructions take precedence over stale statements about approvals.
+2. `/Users/omerufuk/Repositories/game-canvas/docs/mouse-pass.md` *(historical Dec 13 path; now `/Users/omerufuk/Repositories/relienne/docs/mouse-pass.md`)* — full F6 checklist and chronological test evidence.
+3. `/Users/omerufuk/Repositories/game-canvas/docs/final-review-2026-12-12.md` *(historical Dec 13 path; now `/Users/omerufuk/Repositories/relienne/docs/final-review-2026-12-12.md`)* — F1–F9 requirements, verified evidence and open gaps; read alongside the newer December 13 and December 24–25 entries in `mouse-pass.md`.
+4. `/Users/omerufuk/Repositories/game-canvas/docs/final-plan.md` *(now `/Users/omerufuk/Repositories/relienne/docs/final-plan.md`)* and `docs/relienne-guide.md` — approved scope and user guide.
 5. `/Users/omerufuk/Repositories/game/games/skyscraper-cleaners/RELIENNE.md` — game-scoped agent contract; `/Users/omerufuk/Repositories/skyscraper-cleaners-sessions.md` — existing session bridge.
 
-For historical Claude context, project `AGENTS.md` points to Claude memory and `../game-canvas-agent/docs/continuity/`. Consult what is necessary; do not assume a historical session has acknowledged a new instruction.
+For historical Claude context, project `AGENTS.md` points to Claude memory and `../game-canvas-agent/docs/continuity/` *(historical Dec 13 path; now `../relienne-agent/docs/continuity/`)*. Consult what is necessary; do not assume a historical session has acknowledged a new instruction.
 
-## Current verified state
+## Current verified state (historical 2026-12-13 snapshot)
 
-- App project: `/Users/omerufuk/Repositories/game-canvas`, branch `main`, recorded HEAD `4bb1172b824e71afb905b804abd960e7ee71d1c8` before this handoff. Check for newer commits and concurrent work. `build/f4-worktree` is an older `f4-screens` worktree and contains the F6 fixtures; do not confuse it with main.
+- App project *(as of Dec 13)*: `/Users/omerufuk/Repositories/game-canvas` *(renamed to `/Users/omerufuk/Repositories/relienne` on Dec 24–25)*, branch `main`, recorded HEAD `4bb1172b824e71afb905b804abd960e7ee71d1c8` before this handoff *(later updated through `ac232bb`/`fc91183` and Dec 25 R1 fixes)*. `build/f4-worktree` *(now deleted)* was an older `f4-screens` worktree that contained the Dec 12–13 F6 fixtures.
 - The approved name is **Relienne** and the approved icon is the five-node mark. `/Applications/Relienne.app` and `~/.local/bin/canvas` are installed. On December 12, signature verification passed, installed executables matched main's Release build hashes, and a read-only live-board `canvas check` returned `problems: []`. Recheck current status instead of assuming those facts remain current.
 - On December 12, a guarded run passed 148 Swift tests (45 + 86 + 17), and the agent fallback helper passed 7 Python tests. These do not prove real pointer behavior, visible notifications, or fresh Claude session routing.
 - On December 13, `codex debug prompt-input` in the Skyscraper Cleaners **game-context directory** included its game-specific instruction and `game-canvas` skill catalog entry; the same inspection in the unrelated `know-how` directory included neither. This proves prompt assembly for those working directories only, not actual skill invocation or routing in Claude or an existing game session.
 - The owner approved the SC-only instruction integration and private GitHub backups. The session bridge has a narrow Relienne pointer. No game chat was sent a message or resumed by Codex. The skill is read-only; the separate game instructions describe when explicitly authorized candidate, relationship and question writes are appropriate.
-- Private backups: `0merUfuk/relienne` main contains app Git history; its `closure-snapshot-2026-12-12` branch contains the scoped agent integration and approved icon artwork. `0merUfuk/relienne-board-backup` contains a board snapshot, including `keep/`, previews and `empty-directories.txt`/`RESTORE.md`. Separate restores were compared and the restored board passed `canvas check`. These are snapshots, not automatic ongoing backups; the board backup does not contain original assets outside the board.
-- Pre-install backup: `/Users/omerufuk/Repositories/game-canvas/build/backups/2026-12-12-before-relienne/`. A second pre-install copy exists in `build/f4-worktree/build/backups/2026-12-12-pre-relienne/`.
+- Historical Dec 13 source & board backups: `0merUfuk/relienne` *(made **public** during the Dec 24–25 rebrand; `closure-snapshot-2026-12-12` branch holds the scoped agent integration and approved icon artwork)* and `0merUfuk/relienne-board-backup` *(**private** board snapshot, including `keep/`, previews and `empty-directories.txt`/`RESTORE.md`)*. Separate restores were compared and the restored board passed `canvas check`. These are snapshots, not automatic ongoing backups; the board backup does not contain original assets outside the board.
+- Pre-install backups: historical Dec 12–13 copies in `/Users/omerufuk/Repositories/relienne/build/backups/2026-12-12-before-relienne/` *(formerly under `/Users/omerufuk/Repositories/game-canvas/build/backups/`)* and `2026-12-13-before-closure-fixes/` (plus Dec 25 backups `2026-12-25-before-relienne-release/` and `2026-12-25-before-relienne-audit/`; the old `build/f4-worktree/build/backups/2026-12-12-pre-relienne/` copy was removed with `build/f4-worktree`).
 - Untracked `design/identity/app-icon-iter-*` and `app-name-iter-*` in the app checkout are pre-existing user work. Preserve them. The game ecosystem repository also has substantial unrelated changes; do not reset, clean, overwrite, or commit unrelated files.
 
 ## Critical safety and permissions
@@ -40,17 +45,17 @@ For historical Claude context, project `AGENTS.md` points to Claude memory and `
 
 ## Fixture locations and safe launch
 
-The signed isolated test app is `/Users/omerufuk/Repositories/game-canvas/build/f4-worktree/build/f6/f6-test/Relienne F6.app` with bundle identifier `com.omerufuk.gamecanvas.f6`, distinct from the installed app. Test boards are under `build/f4-worktree/build/f6/verify-boards/`; they are disposable copies and may contain fixture changes from prior passes. The Finder input is `build/f4-worktree/build/f6/inputs/f6-finder-drop.png`. Verify the app, board argument and process identity each time: the visual app title can look like the live app. At handoff, fixture process PID 88930 was running with the copied SC board and `--no-sync`; it may change.
+*(Updated 2026-12-25:)* The historical Dec 13 `build/f4-worktree/build/f6/` fixtures were superseded and removed. The current signed isolated F6 test app is `/Users/omerufuk/Repositories/relienne/build/f6/f6-test/Relienne F6.app` with bundle identifier `com.omerufuk.gamecanvas.f6`, distinct from the installed app. Always verify the app, disposable board argument, and process identity each time: the visual app title can look like the live app.
 
-From `/Users/omerufuk/Repositories/game-canvas`:
+From `/Users/omerufuk/Repositories/relienne` (pointing `--board` at a **disposable copy** of a board, never the live board):
 
 ```sh
-codesign --verify --deep --strict 'build/f4-worktree/build/f6/f6-test/Relienne F6.app'
-open -g -n 'build/f4-worktree/build/f6/f6-test/Relienne F6.app' --args --board "$PWD/build/f4-worktree/build/f6/verify-boards/Second Game.gamecanvas" --no-sync
-core/.build/release/canvas check --file "$PWD/build/f4-worktree/build/f6/verify-boards/Second Game.gamecanvas" --json
+codesign --verify --deep --strict 'build/f6/f6-test/Relienne F6.app'
+open -g -n 'build/f6/f6-test/Relienne F6.app' --args --board "<disposable-copy>.gamecanvas" --no-sync
+core/.build/release/canvas check --file "<disposable-copy>.gamecanvas" --json
 ```
 
-For sync/notification checks use the copied **Second Game** board and omit `--no-sync`; verify its configured source paths are fixture paths first. Never change real-board settings to facilitate a test. Use a new copied fixture when needed and preserve original game sources.
+For sync/notification checks omit `--no-sync`; verify the disposable copy's configured source paths are fixture paths first. Never change real-board settings to facilitate a test. Use a new copied fixture when needed and preserve original game sources.
 
 ## Work to finish
 

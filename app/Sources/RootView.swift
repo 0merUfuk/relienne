@@ -16,8 +16,8 @@ struct RootView: View {
                 VStack(spacing: 14) {
                     ProgressView(value: Double(done), total: Double(max(total, 1))).frame(width: 340)
                     Text("Adding pictures · \(done) of \(total)").font(Theme.fact).foregroundStyle(.secondary)
-                    Text("Each one gets a saved preview. Locked ones also get a protected copy.").font(.system(size: 12)).foregroundStyle(.tertiary)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.wall)
+                    Text("Each one gets a saved preview. Locked ones also get a protected copy.").font(.system(size: 12)).foregroundStyle(.secondary)
+                }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.wall)
             case .ready: LibraryWindow()
             }
         }
@@ -31,23 +31,28 @@ struct RootView: View {
         .alert("Relienne", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(model.errorMessage ?? "") }
-        .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+        .preferredColorScheme(AppHost.colorScheme(for: appearance))
     }
 }
 
 struct LibraryWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.undoManager) private var undo
+    @AppStorage("appearance") private var appearance = "system"
     @State private var windowWidth: CGFloat = 1440
+    @State private var detailWidth: CGFloat = 908
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
-    private var compactToolbar: Bool { windowWidth < 1040 }
-    private var ultraCompactToolbar: Bool { windowWidth < 860 }
+    private var compactToolbar: Bool { windowWidth < 1040 || detailWidth < 680 }
+    private var ultraCompactToolbar: Bool { windowWidth < 860 || detailWidth < 520 }
+    private var resolvedScheme: ColorScheme? { AppHost.colorScheme(for: appearance) }
 
     var body: some View {
         @Bindable var model = model
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarView().navigationSplitViewColumnWidth(min: 176, ideal: compactToolbar ? 190 : 232, max: 300)
+            SidebarView()
+                .applyScheme(resolvedScheme)
+                .navigationSplitViewColumnWidth(min: 176, ideal: compactToolbar ? 190 : 232, max: 300)
         } detail: {
             Group {
                 if model.kind == .canvas {
@@ -62,6 +67,7 @@ struct LibraryWindow: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.wall)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
             .overlay { DropCover() }
             .dropDestination(for: URL.self) { urls, _ in
                 let files = urls.filter(\.isFileURL)
@@ -71,8 +77,12 @@ struct LibraryWindow: View {
             } isTargeted: { targeted in
                 model.dropCount = targeted ? 1 : 0
             }
-            .overlay(alignment: .bottom) { NoticeBar().padding(.bottom, model.kind == .canvas ? 74 : 18) }
-            .inspector(isPresented: $model.showInspector) { InspectorView().inspectorColumnWidth(min: 245, ideal: compactToolbar ? 255 : 300, max: 420) }
+            .overlay(alignment: .bottom) { NoticeBar().padding(.horizontal, 14).padding(.bottom, model.kind == .canvas ? 74 : 18) }
+            .inspector(isPresented: $model.showInspector) {
+                InspectorView()
+                    .applyScheme(resolvedScheme)
+                    .inspectorColumnWidth(min: 245, ideal: compactToolbar ? 255 : 300, max: 420)
+            }
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar {
@@ -97,17 +107,21 @@ struct LibraryWindow: View {
                             }
                         }
                     }
+                    .applyScheme(resolvedScheme)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { model.chooseAndAddPictures(undo: model.canvasUndo) } label: { Label("Add Pictures", systemImage: "plus") }
                         .help("Add pictures (⇧⌘A), or drop them on the window")
+                        .applyScheme(resolvedScheme)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button { model.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.right") }.help("Show or hide the inspector (⌥⌘I)")
+                        .applyScheme(resolvedScheme)
                 }
             }
             .searchable(text: $model.search, placement: .toolbar, prompt: "Search")
         }
+        .applyScheme(resolvedScheme)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .onChange(of: model.canvasFocus) { _, on in
             withAnimation(.smooth(duration: 0.2)) { columnVisibility = on ? .detailOnly : .all }
@@ -123,6 +137,7 @@ struct LibraryWindow: View {
         }
         .sheet(item: $model.lockRequest) { LockSheet(record: $0) }
         .sheet(item: $model.replaceRequest) { ReplaceSheet(record: $0) }
+        .sheet(item: $model.resolveRequest) { ResolveNeedSheet(need: $0) }
         .alert(model.unlockRequest.map { "Unlock “\($0.record.title)”?" } ?? "", isPresented: Binding(get: { model.unlockRequest != nil }, set: { if !$0 { model.unlockRequest = nil } }), presenting: model.unlockRequest) { request in
             Button("Unlock") { model.confirmUnlock(request) }
             Button("Cancel", role: .cancel) {}
@@ -161,6 +176,7 @@ struct LibraryWindow: View {
 }
 
 private struct ToolbarPillPicker<Option: RawRepresentable & Hashable>: View where Option.RawValue == String {
+    @Environment(\.colorScheme) private var colorScheme
     let label: String
     let options: [Option]
     @Binding var selection: Option
@@ -172,6 +188,9 @@ private struct ToolbarPillPicker<Option: RawRepresentable & Hashable>: View wher
     }
 
     var body: some View {
+        let dark = colorScheme == .dark
+        let activeInk = dark ? Color.white : Color.black
+        let idleInk = dark ? Color.white.opacity(0.68) : Color.black.opacity(0.62)
         HStack(spacing: 2) {
             ForEach(options, id: \.self) { option in
                 let active = selection == option
@@ -180,14 +199,14 @@ private struct ToolbarPillPicker<Option: RawRepresentable & Hashable>: View wher
                 } label: {
                     Text(option.rawValue)
                         .font(.system(size: 12.5, weight: active ? .semibold : .medium))
-                        .foregroundStyle(active ? Color.primary : Color.secondary)
+                        .foregroundStyle(active ? activeInk : idleInk)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(active ? Theme.pillActive : .clear, in: Capsule())
                         .overlay {
                             if active {
-                                Capsule().strokeBorder(.primary.opacity(0.10), lineWidth: 0.5)
+                                Capsule().strokeBorder((dark ? Color.white : Color.black).opacity(0.10), lineWidth: 0.5)
                             }
                         }
                         .contentShape(Capsule())
@@ -202,5 +221,15 @@ private struct ToolbarPillPicker<Option: RawRepresentable & Hashable>: View wher
         .glassEffect(.regular, in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
+    }
+}
+
+private extension View {
+    @ViewBuilder func applyScheme(_ scheme: ColorScheme?) -> some View {
+        if let scheme {
+            self.preferredColorScheme(scheme).environment(\.colorScheme, scheme)
+        } else {
+            self.preferredColorScheme(nil)
+        }
     }
 }

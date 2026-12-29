@@ -106,17 +106,36 @@ enum ClickCheck {
                 if let tick = NSEvent.otherEvent(with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                     windowNumber: window.windowNumber, context: nil, subtype: 0, data1: 0, data2: 0) { NSApp.postEvent(tick, atStart: false) }
             case "shot": picture(w[1]); continue
-            case "shot-settings", "shot-conflict":
-                // The Settings pane and the two-edits box, drawn on their own: a sheet can't be photographed in place.
+            case "shot-settings", "shot-conflict", "shot-resolve", "shot-decisions":
+                // Sheets drawn on their own: a sheet can't be photographed in place.
+                let scheme = AppHost.colorScheme(for: UserDefaults.standard.string(forKey: "appearance") ?? "system")
                 let content: AnyView
-                if op == "shot-settings" { content = AnyView(AgentSettings().environment(model)) }
-                else if let conflict = model.noteConflict { content = AnyView(NoteConflictSheet(conflict: conflict).environment(model).background(Theme.card)) }
-                else { print("no conflict to draw"); continue }
+                let size: NSSize
+                if op == "shot-settings" {
+                    content = AnyView(AgentSettings().environment(model).preferredColorScheme(scheme))
+                    size = NSSize(width: 620, height: 450)
+                } else if op == "shot-conflict", let conflict = model.noteConflict {
+                    content = AnyView(NoteConflictSheet(conflict: conflict).environment(model).background(Theme.card).preferredColorScheme(scheme))
+                    size = .zero
+                } else if op == "shot-resolve", let need = model.needs.first ?? model.library.needs().first {
+                    content = AnyView(ResolveNeedSheet(need: need).environment(model).background(Theme.card).preferredColorScheme(scheme))
+                    size = NSSize(width: 480, height: 390)
+                } else if op == "shot-decisions" {
+                    let sample = ImportPlan(sources: [], iterations: [], decisions: [
+                        DecisionPlan(id: "d1", title: "The climb into winter: approved", status: .chosen, date: "2026-12-25", quote: "Yes, like this", page: nil, iteration: "iter-168", topic: "Environment", picks: [], sourceFile: "direction-log.md", sourceLine: 849, text: "The climb into winter: approved (owner, 2026-12-25: \"Yes, like this\").", doubt: nil),
+                        DecisionPlan(id: "d2", title: "The climb into winter, the lead's proposal from the owner's ideas", status: .chosen, date: "2026-12-25", quote: nil, page: nil, iteration: "iter-168", topic: "Environment", picks: [], sourceFile: "direction-log.md", sourceLine: 848, text: "The climb into winter, the lead's proposal (2026-12-25).", doubt: "it isn't written as \"(owner, date)\""),
+                        DecisionPlan(id: "d3", title: "New cars: approved", status: .chosen, date: "2026-12-28", quote: "Looks great", page: nil, iteration: nil, topic: "Environment", picks: [], sourceFile: "direction-log.md", sourceLine: 854, text: "New cars: approved (owner, 2026-12-28).", doubt: nil),
+                        DecisionPlan(id: "d4", title: "Snow and ice look: approved", status: .locked, date: "2026-12-28", quote: "Yes", page: nil, iteration: "iter-167", topic: "Environment", picks: [], sourceFile: "direction-log.md", sourceLine: 853, text: "Snow and ice look: approved (owner, 2026-12-28).", doubt: nil),
+                    ], placeholders: 0)
+                    content = AnyView(DecisionReviewSheet(plan: sample).environment(model).background(Theme.wall).preferredColorScheme(scheme))
+                    size = NSSize(width: 820, height: 560)
+                } else { print("nothing to draw for \(op)"); continue }
                 let host = NSHostingView(rootView: content)
-                host.frame = NSRect(origin: .zero, size: op == "shot-settings" ? NSSize(width: 620, height: 450) : host.fittingSize)
+                host.frame = NSRect(origin: .zero, size: size == .zero ? host.fittingSize : size)
                 let holder = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
-                holder.contentView = host; holder.appearance = NSApp.appearance
-                try? await Task.sleep(for: .seconds(1))
+                holder.contentView = host
+                holder.appearance = scheme.map { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua)! } ?? NSApp.appearance
+                try? await Task.sleep(for: .milliseconds(500))
                 draw(host, w[1])
                 continue
             case "row":
@@ -154,6 +173,7 @@ enum ClickCheck {
                 let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).sorted { $0.path < $1.path }
                 model.addPictures(files, undo: window.undoManager)
                 try? await Task.sleep(for: .seconds(3))
+            case "deselect": model.deselect()
             case "select":
                 let wanted = w.dropFirst().joined(separator: " ")
                 if let r = model.library.all.values.sorted(by: { $0.id < $1.id }).first(where: { $0.title.hasPrefix(wanted) && !$0.isArchived }) { model.selection = r.id } else { print("nothing called \(wanted)") }
@@ -169,8 +189,23 @@ enum ClickCheck {
             case "drop-count": model.dropCount = Int(w[1]) ?? 0
             case "shot-lock":
                 guard let record = model.selected else { print("nothing selected"); continue }
-                let host = NSHostingView(rootView: LockSheet(record: record).environment(model).background(Theme.card))
+                let scheme = AppHost.colorScheme(for: UserDefaults.standard.string(forKey: "appearance") ?? "system")
+                let host = NSHostingView(rootView: LockSheet(record: record).environment(model).background(Theme.card).preferredColorScheme(scheme))
                 host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                let holder = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+                holder.contentView = host; holder.appearance = NSApp.appearance
+                try? await Task.sleep(for: .seconds(1)); draw(host, w[1]); continue
+            case "shot-replace":
+                guard let record = model.selected else { print("nothing selected"); continue }
+                let scheme = AppHost.colorScheme(for: UserDefaults.standard.string(forKey: "appearance") ?? "system")
+                let host = NSHostingView(rootView: ReplaceSheet(record: record).environment(model).background(Theme.card).preferredColorScheme(scheme))
+                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                let holder = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
+                holder.contentView = host; holder.appearance = NSApp.appearance
+                try? await Task.sleep(for: .seconds(1)); draw(host, w[1]); continue
+            case "shot-settings-tabs":
+                let host = NSHostingView(rootView: SettingsTabs().environment(model))
+                host.frame = NSRect(origin: .zero, size: NSSize(width: 620, height: 490))
                 let holder = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
                 holder.contentView = host; holder.appearance = NSApp.appearance
                 try? await Task.sleep(for: .seconds(1)); draw(host, w[1]); continue
@@ -185,6 +220,16 @@ enum ClickCheck {
             case "notice-undo": if let entry = model.notice?.undo { model.undoSessionChange(entry) } else { print("nothing to undo in the notice") }
             case "notice-show": model.showNotice()
             case "needs": model.kind = .library; model.sidebar = .needsYou
+            case "library": model.kind = .library; model.sidebar = .everything; model.openRound = nil; model.lookAlikeOf = nil
+            case "mode": model.mode = w.count > 1 && w[1] == "date" ? .date : .topic
+            case "inspector":
+                if w.count > 1 {
+                    if w[1] == "on" { model.showInspector = true }
+                    else if w[1] == "off" { model.showInspector = false }
+                    else if w[1] == "0" || w[1] == "1" { model.showInspector = true; model.inspectorTab = Int(w[1]) ?? 0 }
+                }
+            case "studio-chrome":
+                if w.count > 1 { model.studioChrome = w[1] == "on" } else { model.studioChrome.toggle() }
             case "canvas": model.kind = .canvas; model.canvasMode = .layouts
             case "graph":
                 model.kind = .canvas; model.canvasMode = .graph
@@ -211,6 +256,10 @@ enum ClickCheck {
                 print("bench around worst ms", worst, worstID)
                 print("bench outline all ms", ms { _ = OutlineLayout.compute(g, topic: nil) })
                 print("bench outline topic ms", ms { _ = OutlineLayout.compute(g, topic: "Platform") })
+                print("bench constellation cold ms", ms { model.constellationCache = nil; _ = model.constellation })
+                print("bench constellation cached ms", ms { _ = model.constellation })
+                print("bench needIDs cold ms", ms { model.graphNeedIDsCache = nil; _ = model.graphNeedIDs })
+                print("bench needIDs cached ms", ms { _ = model.graphNeedIDs })
             case "join":
                 // join <from title or id> | <to title or id>: what finishing a drag from one dot onto another does
                 let ends = w.dropFirst().joined(separator: " ").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -227,7 +276,7 @@ enum ClickCheck {
                 let wanted = w.dropFirst().joined(separator: " ").split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
                 let ids = model.library.all.values.filter { r in model.cards[r.id] != nil && wanted.contains { r.title.hasPrefix($0) } }.map(\.id)
                 model.marked = ids.sorted(); model.selection = ids.sorted().first
-            case "done": if let need = model.needs.first { model.resolve(need, undo: window.undoManager) } else { print("nothing to mark done") }
+            case "done": if let need = model.needs.first { model.resolve(need, resolution: .answered("Checked during UI verification"), undo: window.undoManager) } else { print("nothing to mark done") }
             case "may-lock": model.setSessionsMayLock(w[1] == "on")
             case "group": model.groupInFrame(undo: window.undoManager)
             case "connect": model.connectSelected()

@@ -34,11 +34,7 @@ Tests:
 cd core && resource-guard run -- swift test
 ```
 
-Test copy of the app (`build/uitest/Relienne Test.app`, its own bundle id). The script is not in git:
-
-```bash
-sh build/uitest/rebuild.sh
-```
+Test copy of the app (`build/uitest/Relienne Test.app`, isolated bundle id `com.omerufuk.gamecanvas.uitest`). When needed for UI tests, build Debug into `../build/DerivedData-uitest`, copy `Relienne.app` to `build/uitest/Relienne Test.app`, set `CFBundleIdentifier` to `com.omerufuk.gamecanvas.uitest` (and display name `"Relienne Test"`), and ad-hoc sign it (`codesign --force --deep --sign -`). Remove `build/uitest/` and `build/DerivedData-uitest/` again during cleanup after tests finish.
 
 Open it on a **copy** of a board. A test copy looks for other games only beside that board:
 
@@ -68,14 +64,16 @@ Checking by screen:
 - Simulated clicks are not proof. A background accessibility press on the search field's ✕ does not clear it, and click checks fail under a locked screen even on good builds.
 - The Debug click check's `graph` step fits the view itself, so judge centring with real clicks.
 
-## Right now (2026-12-12)
+## Right now (2026-12-29)
 
-- Merged `f4-screens` (`3a99c5c`) into `main`, rebuilt Release `Relienne.app` (`build/DerivedData-release/Build/Products/Release/Relienne.app`) and Release `canvas` (`core/.build/release/canvas`), and ran the full Swift suite: all 148 tests passed (`45 + 86 + 17`).
-- Backed up the prior board, installed app, and `~/.local/bin/canvas` into `build/backups/2026-12-12-before-relienne/` (`diff -rq` verified).
-- Installed `/Applications/Relienne.app` and updated `build/DerivedData/Build/Products/Debug/Game Canvas.app` and `~/.local/bin/canvas`; verified signatures (`codesign --verify --deep`) and launched `/Applications/Relienne.app`. Live board `canvas check` returned `problems: []`.
-- Remaining open real-pointer checks in [mouse-pass.md](docs/mouse-pass.md): Finder drop, Purpose drag-to-approach, and observing the live Dock badge / silent notification in the background (this shell lacks Accessibility permission).
-- The final review retry on 12 December produced inconclusive pointer results; a fixture need reached the app but the Dock and system notification were not observed. See `docs/final-review-2026-12-12.md`; do not claim closure while the checklist and fresh-session routing remain open.
-- F7: `../game/games/skyscraper-cleaners/RELIENNE.md` (linked by `AGENTS.md` and `CLAUDE.md`) and the project-scoped `relienne` skill (`../relienne-agent/skills/relienne/SKILL.md`, linked into `.claude/skills/` and `.agents/skills/` under `games/skyscraper-cleaners/`) are wired for Skyscraper Cleaners. Fresh-session instruction loading in a newly launched SC chat remains unverified here.
-- On 13 December, `codex debug prompt-input` confirmed fresh Codex prompt assembly includes the game-scoped instruction and skill in the game-context directory, but not in `know-how`. The existing game-session bridge now points to the scoped instructions; actual Claude routing and existing-session receipt remain unverified. See `docs/mouse-pass.md`.
-- F8: Private GitHub backups live at `0merUfuk/relienne` (source) and `0merUfuk/relienne-board-backup` (Skyscraper Cleaners board).
-- F6/testing artifacts still live under `build/f6/` and `build/f4-worktree/`. Keep `resource-guard` active on all Swift/Xcode builds.
+- Trust & freshness pass shipped on top of the Dec 25 performance/UI audit:
+  - Closing a Needs You item requires `--answer` or `--not-needed` (CLI and `ResolveNeedSheet`), with optional decision creation in the same step (`--decision` + `--owner-said` for `chosen`/`locked`), `answer`/`notNeeded`/`decisionId`/`fromNeed` schema fields, and a reminder when `--answer` omits `--decision`.
+  - Headless `canvas sync --if-stale [--max-age 15] --no-models --quiet` persists `lastSyncedAt` and compact `pending` summaries (waiting models, files, and decisions) in `.sync/state.json`.
+  - `canvas find` and `canvas status [--short|--json]` report last synced time, waiting counts, stale open questions (≥ 3 days), and matching pending decisions waiting for owner review.
+  - `canvas export decisions [--format markdown|json] [--since YYYY-MM-DD] [--status s]` generates a read-only decision copy from the board (single source of truth).
+  - `DecisionGrouping` and `DecisionReviewSheet` group likely duplicate decisions together (`Keep Best`, `All`, `None`, per-group `Confirm N` / `Skip Group`) without dismissing the rest.
+- Guarded checks passed: `cd /Users/omerufuk/Repositories/relienne/core && resource-guard run -- swift test` passed **158/158** (`47 + 93 + 18`), Debug/Release `Relienne.app` and Release `canvas` built cleanly.
+- Verified pre-install backup (`diff -rq`) at `build/backups/2026-12-29-before-trust-fixes/`; installed Release `Relienne.app` (binary SHA-256 `29cd93988c7274b994f213724ab5f3e6bf9028876daf21fb7e5fae96bb7d4646`, `codesign --verify --deep --strict` OK) to `/Applications/Relienne.app` and `build/DerivedData/Build/Products/Debug/Relienne.app`, and Release `canvas` (`254d6202668dbed0cf35e0ea777f3e781014effd918260591239bcac4c5de09f`) to `~/.local/bin/canvas`. Temporary `build/uitest/` and `build/DerivedData-uitest/` removed. Live board `canvas check --json` returned `problems: []`.
+- Earlier Dec 25 baseline: rebrand/Constellation (`ac232bb`, `fc91183`), `ConstellationLayout` + `graphNeedIDs` caching, Light/Dark/compact (`800×520`) UI audit across all 27 `app/Sources/` files, prior backups in `build/backups/2026-12-25-before-relienne-{release,audit}/`, F6 staging at `build/f6/f6-test/Relienne F6.app`, F8 repos `0merUfuk/relienne` (**public**) and `0merUfuk/relienne-board-backup` (**private**).
+- Cross-repo follow-ups (separate repos, untouched here): wiring `canvas sync --if-stale --no-models --quiet --as session-start` into Claude/Codex `SessionStart` hooks + single combined status line, removing `relienne_find` from `RELIENNE.md`/`SKILL.md` so `canvas find` is the one board search, and Leikhus Section 2 setup/pattern-library work.
+- Open owner-only items remain in [mouse-pass.md](docs/mouse-pass.md) and [final-review-2026-12-12.md](docs/final-review-2026-12-12.md): foreground Notification Center prompt (outside fullscreen) + live Dock badge/silent notification, real-pointer Finder drop, real-pointer Purpose drag-to-approach (`AXIsProcessTrusted == false`), and F9 final owner acceptance.

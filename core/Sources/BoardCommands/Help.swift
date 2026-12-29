@@ -11,11 +11,18 @@ enum Help {
     • Only the owner decides. --lock and --choose need --owner-said with the owner's exact words from this
       conversation. Never invent, paraphrase or reuse words said about something else. Attach --page if you have it.
     • Nothing is deleted. archive hides a thing; every change shows in the owner's Activity with Undo.
-    • Use need when you are waiting on the owner, and need --done when you no longer are.
+    • Use need when you are waiting on the owner. Closing a question with need --done requires --answer
+      or --not-needed (and can record a decision in the same step). Questions open >3 days are flagged.
+    • At the start of a game session, run `canvas sync --if-stale --no-models --quiet --as <name>` so
+      the board stays current even when the app is closed. Decisions still wait for the owner.
 
     READ
       canvas find [--type art|decision|note|iteration|need] [--topic t] [--status candidate|chosen|locked|superseded]
                   [--text words] [--iter iter-NN] [--limit n] [--archived]
+                  (also shows last synced, waiting counts, stale open questions, and matching pending decisions)
+      canvas status [--short]    sync freshness, waiting items, waiting decisions, and stale open questions
+      canvas export decisions [--format markdown|json] [--since YYYY-MM-DD] [--status s]
+                                 generate a readable or JSON decision list from the board (read-only)
       canvas get <id>            one thing, its file, canvases and connections
       canvas boards              the canvases
       canvas graph [--around id]  the board as a web: counts, or everything one line away from a thing
@@ -24,15 +31,18 @@ enum Help {
       canvas schema              the JSON Schema of every record
 
     ADD AND CHANGE
-      canvas sync [--dry-run]    put pictures and rounds that are new in the game folders on the board. The app
-                                 does this itself while it is open. Decisions are left for the owner.
+      canvas sync [--dry-run] [--if-stale] [--max-age min] [--no-models] [--quiet]
+                                 put pictures and rounds that are new in the game folders on the board, even with
+                                 the app closed. Decisions are left for the owner and flagged in sync/find output.
       canvas add art <picture file> [--title t] [--topic t] [--iter iter-NN]
       canvas add decision <title> [--art id,id] [--topic t] [--quote words] [--page url] [--id id]
       canvas add note <words> [--topic t] [--id id]
       canvas update <id> --if-rev n [--title t] [--topic t] [--text t] [--quote words] [--page url]
       canvas decide <id> --if-rev n (--lock | --choose | --candidate | --supersede) [--owner-said words] [--page url]
       canvas archive <id> --if-rev n
-      canvas need <title> [--text t] [--page url]        canvas need --done <id> --if-rev n
+      canvas need <title> [--text t] [--page url] [--topic t]
+      canvas need --done <id> --if-rev n (--answer words | --not-needed reason)
+                  [--decision title [--lock | --choose | --candidate] [--owner-said words] [--topic t] [--art id,id] [--page url]]
       canvas link <from> <to> [--label "built from"]     canvas unlink <link-id>
       canvas board new <name>
       canvas place <id> --board <canvas> [--x n --y n]   canvas unplace <id> --board <canvas>

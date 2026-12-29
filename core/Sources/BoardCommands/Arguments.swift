@@ -7,7 +7,7 @@ struct Arguments {
     private var options: [String: String] = [:]
     private var flags: Set<String> = []
 
-    static let flagNames: Set<String> = ["json", "dry-run", "lock", "choose", "candidate", "supersede", "done", "archived", "help"]
+    static let flagNames: Set<String> = ["json", "dry-run", "lock", "choose", "candidate", "supersede", "done", "archived", "help", "if-stale", "no-models", "quiet", "short"]
     /// Options every command accepts.
     static let everywhere: Set<String> = ["json", "file", "game", "as"]
 

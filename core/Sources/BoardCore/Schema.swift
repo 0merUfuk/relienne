@@ -38,6 +38,10 @@ public enum Schema {
             .init("decidedOn", .string, "the day the owner decided, YYYY-MM-DD, when imported from older notes"),
             .init("source", .object, "where an imported record was read from: file, line, text"),
             .init("askedBy", .string, "need items: the session that is waiting on the owner"),
+            .init("answer", .string, "need items: the owner's answer when closed"),
+            .init("notNeeded", .string, "need items: reason this question is no longer needed"),
+            .init("decisionId", .string, "need items: id of the decision recorded from this answer"),
+            .init("fromNeed", .string, "decision items: id of the question this decision answered"),
         ]
         case .link: common + [
             .init("from", .string, required: true, "item id"),

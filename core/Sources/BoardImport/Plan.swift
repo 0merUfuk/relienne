@@ -45,6 +45,12 @@ public struct DecisionPlan: Sendable, Equatable, Identifiable {
     public var text: String            // the original words, unchanged
     /// nil means the importer read it cleanly. Otherwise why the owner should look.
     public var doubt: String?
+    public init(id: String, title: String, status: Status, date: String?, quote: String?, page: String?, iteration: String?,
+                topic: String, picks: [String], sourceFile: String, sourceLine: Int, text: String, doubt: String?) {
+        self.id = id; self.title = title; self.status = status; self.date = date; self.quote = quote; self.page = page
+        self.iteration = iteration; self.topic = topic; self.picks = picks; self.sourceFile = sourceFile
+        self.sourceLine = sourceLine; self.text = text; self.doubt = doubt
+    }
     public var isClear: Bool { doubt == nil }
     public var readableText: String { Text.quoted(text) }
     /// Ticked before the owner looks. A clear shape doesn't mean a choice still holds: older choices are often
@@ -58,5 +64,8 @@ public struct ImportPlan: Sendable {
     public var decisions: [DecisionPlan]
     /// Files named like pictures that are only git-lfs placeholders.
     public var placeholders = 0
+    public init(sources: [GameSource], iterations: [IterationPlan], decisions: [DecisionPlan], placeholders: Int = 0) {
+        self.sources = sources; self.iterations = iterations; self.decisions = decisions; self.placeholders = placeholders
+    }
     public var pictureCount: Int { Set(iterations.flatMap { $0.pictures.map(\.fingerprint) }).count }
 }

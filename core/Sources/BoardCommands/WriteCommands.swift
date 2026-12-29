@@ -86,15 +86,49 @@ extension Context {
     }
 
     func need(_ a: Arguments) throws -> CommandResult {
-        let shape = "need <title> [--text t] [--page url] [--topic t]  |  need --done <id> --if-rev n"
-        try a.allow(["text", "page", "topic", "done", "if-rev"], words: 1...1, shape)
+        let shape = "need <title> [--text t] [--page url] [--topic t]  |  need --done <id> --if-rev n (--answer words | --not-needed reason) [--decision title [--lock | --choose | --candidate] [--owner-said words] [--topic t] [--art id,id] [--page url]]"
+        try a.allow(["text", "page", "topic", "done", "if-rev", "answer", "not-needed", "decision", "lock", "choose", "candidate", "owner-said", "art"], words: 1...1, shape)
         let who = try session(a)
         if a.has("done") {
-            let rev = try a.revision(), ws = try workspace(a)
-            guard try ws.item(a.words[0]).type == .need else { throw Failure.refused("\(a.words[0]) isn't a Needs You item") }
-            return done(a, try ws.archive(a.words[0], rev: rev, by: who), "resolved")
+            let rev = try a.revision(), ws = try workspace(a), page = try a.page()
+            let answer = a["answer"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let notNeeded = a["not-needed"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasAnswer = !(answer ?? "").isEmpty
+            let hasNotNeeded = !(notNeeded ?? "").isEmpty
+            guard hasAnswer != hasNotNeeded else {
+                if hasAnswer && hasNotNeeded { throw Failure.usage("pick either --answer or --not-needed, not both. Usage: canvas \(shape)") }
+                throw Failure.usage("closing a question needs --answer <words> or --not-needed <reason>. Usage: canvas \(shape)")
+            }
+            let statusFlags = [("lock", Status.locked), ("choose", .chosen), ("candidate", .candidate)].filter { a.has($0.0) }
+            if a["decision"] == nil && (!statusFlags.isEmpty || a["owner-said"] != nil || a["art"] != nil) {
+                throw Failure.usage("--lock, --choose, --candidate, --owner-said and --art need --decision <title>. Usage: canvas \(shape)")
+            }
+            guard statusFlags.count <= 1 else { throw Failure.usage("pick at most one of --lock, --choose, --candidate. Usage: canvas \(shape)") }
+            let resolution: NeedResolution = hasAnswer ? .answered(answer!) : .notNeeded(notNeeded!)
+            var spec: NeedDecisionSpec?
+            if let decisionTitle = a["decision"] {
+                let status = statusFlags.first?.1 ?? .candidate
+                let artIDs = a["art"]?.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } ?? []
+                spec = NeedDecisionSpec(title: decisionTitle, status: status, topic: a["topic"], art: artIDs, page: page, ownerSaid: a["owner-said"])
+            }
+            let result = try ws.resolveNeed(a.words[0], rev: rev, resolution: resolution, decision: spec, by: who)
+            if a.has("json") {
+                var out: Fields = ["item": .object(result.need.fields)]
+                if let d = result.decision { out["decision"] = .object(d.fields) }
+                return CommandResult(output: Command.json(out))
+            }
+            var message = "resolved: \(Self.line(result.need))"
+            if let d = result.decision {
+                message += "\ndecision: \(Self.line(d))"
+            } else if hasAnswer {
+                message += "\ntip: if this settles a look or rule, record it with `canvas add decision \"<title>\" --quote \"<owner words>\"` (or pass --decision next time)"
+            }
+            return CommandResult(output: message)
         }
-        guard a["if-rev"] == nil else { throw Failure.usage(shape) }
+        guard a["if-rev"] == nil, a["answer"] == nil, a["not-needed"] == nil, a["decision"] == nil,
+              !a.has("lock"), !a.has("choose"), !a.has("candidate"), a["owner-said"] == nil, a["art"] == nil else {
+            throw Failure.usage(shape)
+        }
         var fields: Fields = ["askedBy": .string(who.name)]
         if let text = a["text"] { fields["text"] = .string(text) }
         if let topic = a["topic"] { fields["topic"] = .string(topic) }
